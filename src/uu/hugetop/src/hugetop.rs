@@ -10,6 +10,7 @@ use std::fs;
 use std::path::Path;
 use std::thread::sleep;
 use std::time::Duration;
+use uu_free::humanized;
 use uucore::error::UResult;
 
 const DEFAULT_HUGEPAGES_ROOT: &str = "/sys/kernel/mm/hugepages";
@@ -207,36 +208,6 @@ fn format_kb(kb: u64, human: bool) -> String {
     } else {
         format!("{}", kb)
     }
-}
-
-fn humanized(kib: u64, si: bool) -> String {
-    let b = kib * 1024;
-    let units = ['B', 'K', 'M', 'G', 'T', 'P'];
-    let mut level = 0;
-    let mut divisor = 1u64;
-
-    while level < units.len() - 1 && divisor * 100 <= b {
-        divisor *= if si { 1000 } else { 1024 };
-        level += 1;
-    }
-
-    if level == 0 {
-        return format!("{}{}", b, units[level]);
-    }
-
-    let value = (b as f64) / (divisor as f64);
-    let formatted_value = if (value * 10.0).round() < 100.0 {
-        format!("{:.1}", (value * 10.0).round() / 10.0)
-    } else {
-        (value as u64).to_string()
-    };
-
-    format!(
-        "{}{}{}",
-        formatted_value,
-        units[level].to_owned(),
-        if si { "" } else { "i" }
-    )
 }
 
 fn read_node_hugepage_pools() -> UResult<Vec<(String, Vec<HugePagePool>)>> {
@@ -444,6 +415,18 @@ mod tests {
         writeln!(f, "Private_Hugetlb:     32 kB").unwrap();
 
         assert_eq!(parse_smaps_rollup(&file), Some((512, 64, 32)));
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn format_kb_works() {
+        assert_eq!(format_kb(0, false), "0");
+        assert_eq!(format_kb(500, false), "500");
+        assert_eq!(format_kb(0, true), "0B");
+        // Units switch at 1000: 500 KiB stays in KiB instead of becoming 0.5Mi.
+        assert_eq!(format_kb(500, true), "500Ki");
+        assert_eq!(format_kb(1024, true), "1.0Mi");
+        assert_eq!(format_kb(2048, true), "2.0Mi");
     }
 
     #[test]
