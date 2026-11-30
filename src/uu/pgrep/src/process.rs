@@ -162,7 +162,8 @@ impl TryFrom<&str> for Teletype {
     type Error = ();
 
     fn try_from(value: &str) -> Result<Self, Self::Error> {
-        Self::try_from(PathBuf::from(value))
+        let name = value.strip_prefix("/dev/").unwrap_or(value);
+        Self::try_from(PathBuf::from(format!("/dev/{name}")))
     }
 }
 
@@ -799,6 +800,21 @@ mod tests {
     use rustix::process::getpid;
     #[cfg(target_os = "linux")]
     use std::collections::HashSet;
+
+    #[test]
+    fn test_teletype_from_name_without_dev_prefix() {
+        for (input, expected) in [
+            ("pts/0", "/dev/pts/0"),
+            ("tty1", "/dev/tty1"),
+            ("/dev/pts/0", "/dev/pts/0"),
+            ("/dev/tty1", "/dev/tty1"),
+        ] {
+            assert_eq!(
+                Teletype::try_from(input),
+                Ok(Teletype::Known(expected.to_string()))
+            );
+        }
+    }
 
     #[test]
     #[cfg(target_os = "linux")]
