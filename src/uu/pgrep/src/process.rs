@@ -163,7 +163,7 @@ impl TryFrom<&str> for Teletype {
 
     fn try_from(value: &str) -> Result<Self, Self::Error> {
         let name = value.strip_prefix("/dev/").unwrap_or(value);
-        Self::try_from(PathBuf::from(format!("/dev/{name}")))
+        Ok(Self::Known(format!("/dev/{name}")))
     }
 }
 
