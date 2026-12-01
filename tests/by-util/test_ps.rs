@@ -361,6 +361,24 @@ fn test_effective_user_selection() {
 
 #[test]
 #[cfg(target_os = "linux")]
+fn test_dash_u_user_selection() {
+    let regex = Regex::new("^( *0 +root *\n)+").unwrap();
+
+    for user_param in ["root", "0"] {
+        new_ucmd!()
+            .args(&["-u", user_param, "--no-headers", "-o", "euid,euser"])
+            .succeeds()
+            .stdout_matches(&regex);
+    }
+
+    new_ucmd!()
+        .args(&["-u", "nonexistent_user"])
+        .fails()
+        .stderr_contains("invalid user name");
+}
+
+#[test]
+#[cfg(target_os = "linux")]
 fn test_real_user_selection() {
     let regex = Regex::new("^( *0 +root *\n)+").unwrap();
 
