@@ -85,3 +85,56 @@ fn test_interval_environment_variable() {
         .no_stderr()
         .stdout_is_bytes(b"hellohello");
 }
+
+// The words of the command are joined with spaces and run with `sh -c`, so
+// the command can be given as several arguments, options included.
+#[cfg(not(windows))]
+#[test]
+fn test_command_with_arguments() {
+    let mut p = new_ucmd!()
+        .args(&["-n", "0.3", "printf", "%s-", "a", "b"])
+        .run_no_wait();
+    p.make_assertion_with_delay(500).is_alive();
+    let output = p.kill().make_assertion().with_all_output();
+    output.no_stderr();
+    assert!(output.stdout_str().starts_with("a-b-"));
+}
+
+#[cfg(not(windows))]
+#[test]
+fn test_command_with_hyphen_arguments() {
+    let mut p = new_ucmd!()
+        .args(&["-n", "0.3", "ls", "-d", "/"])
+        .run_no_wait();
+    p.make_assertion_with_delay(500).is_alive();
+    let output = p.kill().make_assertion().with_all_output();
+    output.no_stderr();
+    assert!(output.stdout_str().starts_with("/\n/\n"));
+}
+
+// With --exec the arguments are passed as they are, without the shell
+// splitting `a b` into two words.
+#[cfg(not(windows))]
+#[test]
+fn test_exec_passes_arguments_unchanged() {
+    let mut p = new_ucmd!()
+        .args(&["-x", "-n", "0.3", "printf", "%s-", "a b"])
+        .run_no_wait();
+    p.make_assertion_with_delay(500).is_alive();
+    let output = p.kill().make_assertion().with_all_output();
+    output.no_stderr();
+    assert!(output.stdout_str().starts_with("a b-"));
+}
+
+#[test]
+fn test_flags_take_no_value() {
+    for flag in ["-b", "-c", "-C", "-d", "-e", "-g", "-p", "-r", "-t", "-w"] {
+        let mut p = new_ucmd!().args(&[flag, TRUE_CMD]).run_no_wait();
+        p.make_assertion_with_delay(300).is_alive();
+        p.kill()
+            .make_assertion()
+            .with_all_output()
+            .no_stderr()
+            .no_stdout();
+    }
+}
