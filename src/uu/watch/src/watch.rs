@@ -4,7 +4,7 @@
 // file that was distributed with this source code.
 
 use clap::crate_version;
-use clap::{Arg, Command};
+use clap::{Arg, ArgAction, Command};
 use std::io::{Error, ErrorKind};
 use std::num::ParseIntError;
 use std::process::{Command as SystemCommand, Stdio};
@@ -58,9 +58,11 @@ fn parse_interval(input: &str) -> Result<Duration, ParseIntError> {
 pub fn uumain(args: impl uucore::Args) -> UResult<()> {
     let matches = uu_app().try_get_matches_from(args)?;
 
-    let command_to_watch = matches
-        .get_one::<String>("command")
-        .expect("required argument");
+    let command_args: Vec<&String> = matches
+        .get_many::<String>("command")
+        .expect("required argument")
+        .collect();
+    let exec = matches.get_flag("exec");
     let interval = match matches.get_one::<String>("interval") {
         None => Duration::from_secs(2),
         Some(input) => match parse_interval(input) {
@@ -74,20 +76,36 @@ pub fn uumain(args: impl uucore::Args) -> UResult<()> {
         },
     };
 
-    loop {
-        #[cfg(windows)]
-        let mut command =
-            SystemCommand::new(std::env::var_os("COMSPEC").unwrap_or_else(|| "cmd.exe".into()));
-        #[cfg(not(windows))]
-        let mut command = SystemCommand::new("sh");
+    // Like GNU watch, the words of the command are joined with spaces and
+    // given to the shell, unless --exec runs them directly.
+    let shell_command = command_args
+        .iter()
+        .map(|arg| arg.as_str())
+        .collect::<Vec<_>>()
+        .join(" ");
 
-        #[cfg(windows)]
-        command.arg("/c");
-        #[cfg(not(windows))]
-        command.arg("-c");
+    loop {
+        let mut command = if exec {
+            let mut command = SystemCommand::new(command_args[0]);
+            command.args(&command_args[1..]);
+            command
+        } else {
+            #[cfg(windows)]
+            let mut command =
+                SystemCommand::new(std::env::var_os("COMSPEC").unwrap_or_else(|| "cmd.exe".into()));
+            #[cfg(not(windows))]
+            let mut command = SystemCommand::new("sh");
+
+            #[cfg(windows)]
+            command.arg("/c");
+            #[cfg(not(windows))]
+            command.arg("-c");
+
+            command.arg(&shell_command);
+            command
+        };
 
         let output = command
-            .arg(command_to_watch)
             .stdout(Stdio::inherit())
             .stderr(Stdio::inherit())
             .output()?;
@@ -112,6 +130,8 @@ pub fn uu_app() -> Command {
         .arg(
             Arg::new("command")
                 .required(true)
+                .num_args(1..)
+                .trailing_var_arg(true)
                 .help("Command to be executed"),
         )
         .arg(
@@ -127,18 +147,21 @@ pub fn uu_app() -> Command {
             Arg::new("beep")
                 .short('b')
                 .long("beep")
+                .action(ArgAction::SetTrue)
                 .help("Beep if command has a non-zero exit"),
         )
         .arg(
             Arg::new("color")
                 .short('c')
                 .long("color")
+                .action(ArgAction::SetTrue)
                 .help("Interpret ANSI color and style sequences"),
         )
         .arg(
             Arg::new("no-color")
                 .short('C')
                 .long("no-color")
+                .action(ArgAction::SetTrue)
                 .help("Do not interpret ANSI color and style sequences"),
         )
         .arg(
@@ -146,18 +169,22 @@ pub fn uu_app() -> Command {
                 .short('d')
                 .long("differences")
                 .value_name("permanent")
+                .num_args(0..=1)
+                .require_equals(true)
                 .help("Highlight changes between updates"),
         )
         .arg(
             Arg::new("errexit")
                 .short('e')
                 .long("errexit")
+                .action(ArgAction::SetTrue)
                 .help("Exit if command has a non-zero exit"),
         )
         .arg(
             Arg::new("chgexit")
                 .short('g')
                 .long("chgexit")
+                .action(ArgAction::SetTrue)
                 .help("Exit when output from command changes"),
         )
         .arg(
@@ -171,30 +198,35 @@ pub fn uu_app() -> Command {
             Arg::new("precise")
                 .short('p')
                 .long("precise")
+                .action(ArgAction::SetTrue)
                 .help("Attempt to run command in precise intervals"),
         )
         .arg(
             Arg::new("no-rerun")
                 .short('r')
                 .long("no-rerun")
+                .action(ArgAction::SetTrue)
                 .help("Do not rerun program on window resize"),
         )
         .arg(
             Arg::new("no-title")
                 .short('t')
                 .long("no-title")
+                .action(ArgAction::SetTrue)
                 .help("Turn off header"),
         )
         .arg(
             Arg::new("no-wrap")
                 .short('w')
                 .long("no-wrap")
+                .action(ArgAction::SetTrue)
                 .help("Turn off line wrapping"),
         )
         .arg(
             Arg::new("exec")
                 .short('x')
                 .long("exec")
+                .action(ArgAction::SetTrue)
                 .help("Pass command to exec instead of 'sh -c'"),
         )
 }
