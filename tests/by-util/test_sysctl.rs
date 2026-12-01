@@ -119,6 +119,32 @@ mod linux {
             .no_stdout();
     }
 
+    #[test]
+    fn test_write_flag() {
+        // -w is accepted for assignments; the write itself fails here as it
+        // does without -w, and -e hides that error
+        for flag in ["-w", "--write"] {
+            new_ucmd!()
+                .args(&["-e", flag, "nonexisting=foo"])
+                .succeeds()
+                .no_output();
+        }
+        new_ucmd!()
+            .args(&["-w", "kernel.ostype"])
+            .fails()
+            .code_is(1)
+            .no_stdout()
+            .stderr_is("sysctl: command line(0): invalid syntax, continuing...\n");
+        new_ucmd!()
+            .arg("-w")
+            .fails()
+            .code_is(1)
+            .no_stdout()
+            .stderr_is(
+                "sysctl: no variables specified\nTry `sysctl --help' for more information.\n",
+            );
+    }
+
     // procps-ng treats -o and -x as no-op flags (BSD compatibility), not options
     // that take a value. Without SetTrue, clap would consume the next operand.
     #[test]

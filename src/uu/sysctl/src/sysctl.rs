@@ -118,6 +118,7 @@ use linux::*;
 pub fn uumain(args: impl uucore::Args) -> UResult<()> {
     let matches = uu_app().try_get_matches_from(args)?;
     let names = matches.get_flag("names");
+    let write = matches.get_flag("write");
 
     let vars = if matches.get_flag("all") {
         get_all_sysctl_variables()
@@ -132,12 +133,29 @@ pub fn uumain(args: impl uucore::Args) -> UResult<()> {
             ));
         }
         vars.cloned().collect()
+    } else if write {
+        return Err(uucore::error::USimpleError::new(
+            1,
+            format!(
+                "no variables specified\nTry `{} --help' for more information.",
+                uucore::util_name()
+            ),
+        ));
     } else {
         uu_app().print_help()?;
         return Ok(());
     };
 
     for var_or_assignment in vars {
+        // With -w every argument must be an assignment. Like procps-ng, one
+        // without a value is reported and skipped.
+        if write && !var_or_assignment.contains('=') {
+            uucore::show!(uucore::error::USimpleError::new(
+                1,
+                "command line(0): invalid syntax, continuing..."
+            ));
+            continue;
+        }
         if !var_or_assignment.is_empty() && !var_or_assignment.contains('=') {
             if let Some(dir_vars) = directory_variables(&normalize_var(&var_or_assignment)) {
                 for var in dir_vars {
@@ -230,6 +248,13 @@ pub fn uu_app() -> Command {
                 .long("quiet")
                 .action(ArgAction::SetTrue)
                 .help("Do not print when setting variables"),
+        )
+        .arg(
+            Arg::new("write")
+                .short('w')
+                .long("write")
+                .action(ArgAction::SetTrue)
+                .help("Enable writing a value to variable"),
         )
         .arg(
             Arg::new("noop_o")
