@@ -86,30 +86,32 @@ fn test_interval_environment_variable() {
         .stdout_is_bytes(b"hellohello");
 }
 
+// Runs watch with `args` long enough for the command to run twice, then
+// returns what it printed.
+#[cfg(not(windows))]
+fn watch_stdout(args: &[&str]) -> String {
+    let mut p = new_ucmd!().args(args).run_no_wait();
+    p.make_assertion_with_delay(500).is_alive();
+    let output = p.kill().make_assertion().with_all_output();
+    output.no_stderr();
+    output.stdout_str().to_string()
+}
+
 // The words of the command are joined with spaces and run with `sh -c`, so
-// the command can be given as several arguments, options included.
+// the command can be given as several arguments.
 #[cfg(not(windows))]
 #[test]
 fn test_command_with_arguments() {
-    let mut p = new_ucmd!()
-        .args(&["-n", "0.3", "printf", "%s-", "a", "b"])
-        .run_no_wait();
-    p.make_assertion_with_delay(500).is_alive();
-    let output = p.kill().make_assertion().with_all_output();
-    output.no_stderr();
-    assert!(output.stdout_str().starts_with("a-b-"));
+    let stdout = watch_stdout(&["-n", "0.3", "printf", "%s-", "a", "b"]);
+    assert!(stdout.starts_with("a-b-"));
 }
 
+// Arguments of the command that look like options go to the command.
 #[cfg(not(windows))]
 #[test]
 fn test_command_with_hyphen_arguments() {
-    let mut p = new_ucmd!()
-        .args(&["-n", "0.3", "ls", "-d", "/"])
-        .run_no_wait();
-    p.make_assertion_with_delay(500).is_alive();
-    let output = p.kill().make_assertion().with_all_output();
-    output.no_stderr();
-    assert!(output.stdout_str().starts_with("/\n/\n"));
+    let stdout = watch_stdout(&["-n", "0.3", "ls", "-d", "/"]);
+    assert!(stdout.starts_with("/\n/\n"));
 }
 
 // With --exec the arguments are passed as they are, without the shell
@@ -117,13 +119,27 @@ fn test_command_with_hyphen_arguments() {
 #[cfg(not(windows))]
 #[test]
 fn test_exec_passes_arguments_unchanged() {
-    let mut p = new_ucmd!()
-        .args(&["-x", "-n", "0.3", "printf", "%s-", "a b"])
-        .run_no_wait();
-    p.make_assertion_with_delay(500).is_alive();
-    let output = p.kill().make_assertion().with_all_output();
-    output.no_stderr();
-    assert!(output.stdout_str().starts_with("a b-"));
+    let stdout = watch_stdout(&["-x", "-n", "0.3", "printf", "%s-", "a b"]);
+    assert!(stdout.starts_with("a b-"));
+}
+
+// --differences takes its optional value only with `=`, so the word after
+// it is the command.
+#[cfg(not(windows))]
+#[test]
+fn test_differences_with_and_without_value() {
+    for flag in ["-d", "--differences", "--differences=permanent"] {
+        let stdout = watch_stdout(&[flag, "-n", "0.3", "printf", "%s-", "a"]);
+        assert!(stdout.starts_with("a-a-"), "{flag}: {stdout:?}");
+    }
+}
+
+#[test]
+fn test_unknown_option_before_command_fails() {
+    new_ucmd!()
+        .args(&["--definitely-invalid", TRUE_CMD])
+        .fails()
+        .code_is(1);
 }
 
 #[test]
