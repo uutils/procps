@@ -100,17 +100,16 @@ impl ProcessSelectionSettings {
                 .get_many::<Vec<u32>>("real-user")
                 .map(|xs| xs.flatten().copied().collect()),
             // `-u USER` selects like `--user USER`
-            eff_users: ["effective-user", "u"]
-                .into_iter()
-                .filter_map(|id| matches.get_many::<Vec<u32>>(id))
-                .flatten()
-                .flatten()
-                .copied()
-                .fold(None, |users: Option<HashSet<u32>>, uid| {
-                    let mut users = users.unwrap_or_default();
-                    users.insert(uid);
-                    Some(users)
-                }),
+            eff_users: {
+                let users: HashSet<u32> = ["effective-user", "u"]
+                    .into_iter()
+                    .filter_map(|id| matches.get_many::<Vec<u32>>(id))
+                    .flatten()
+                    .flatten()
+                    .copied()
+                    .collect();
+                (!users.is_empty()).then_some(users)
+            },
             only_running: matches.get_flag("r"),
             negate_selection: matches.get_flag("deselect"),
         }
