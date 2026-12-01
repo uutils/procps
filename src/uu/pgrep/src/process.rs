@@ -167,15 +167,6 @@ impl TryFrom<&str> for Teletype {
     }
 }
 
-impl TryFrom<PathBuf> for Teletype {
-    type Error = ();
-
-    fn try_from(value: PathBuf) -> Result<Self, Self::Error> {
-        let path_str = value.to_str().ok_or(())?;
-        Ok(Self::Known(path_str.to_string()))
-    }
-}
-
 /// State of process
 /// https://www.man7.org/linux/man-pages//man5/proc_pid_stat.5.html
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -905,7 +896,7 @@ unknown              /dev/tty        4 1-63 console"#;
             .flatten()
             .map(DirEntry::into_path)
             .flat_map(|it| it.read_link())
-            .flat_map(Teletype::try_from)
+            .filter_map(|it| Teletype::try_from(it.to_str()?).ok())
             .collect::<HashSet<_>>();
 
         if result.is_empty() {
