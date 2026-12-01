@@ -73,7 +73,12 @@ pub fn uumain(args: impl uucore::Args) -> UResult<()> {
         default_with_psr_codes()
     } else if matches.get_flag("s") {
         signal_format_codes()
-    } else if matches.get_flag("u") {
+    } else if matches.contains_id("u")
+        && matches
+            .get_many::<Vec<u32>>("u")
+            .is_none_or(|mut users| users.next().is_none())
+    {
+        // a bare `-u` asks for the user format, `-u USER` selects processes
         user_format_codes()
     } else if matches.get_flag("v") {
         vm_format_codes()
@@ -278,12 +283,14 @@ pub fn uu_app() -> Command {
                 .action(ArgAction::SetTrue)
                 .help("signal format"),
         )
-        // TODO: this can also be used with argument to filter by uid
         .arg(
             Arg::new("u")
                 .short('u')
-                .action(ArgAction::SetTrue)
-                .help("user format"),
+                .num_args(0..=1)
+                .action(ArgAction::Append)
+                .value_parser(parse_uid_list)
+                .value_name("USER")
+                .help("select by effective user ID (EUID) or name, or user format without a value"),
         )
         .arg(
             Arg::new("v")

@@ -99,9 +99,18 @@ impl ProcessSelectionSettings {
             real_users: matches
                 .get_many::<Vec<u32>>("real-user")
                 .map(|xs| xs.flatten().copied().collect()),
-            eff_users: matches
-                .get_many::<Vec<u32>>("effective-user")
-                .map(|xs| xs.flatten().copied().collect()),
+            // `-u USER` selects like `--user USER`
+            eff_users: ["effective-user", "u"]
+                .into_iter()
+                .filter_map(|id| matches.get_many::<Vec<u32>>(id))
+                .flatten()
+                .flatten()
+                .copied()
+                .fold(None, |users: Option<HashSet<u32>>, uid| {
+                    let mut users = users.unwrap_or_default();
+                    users.insert(uid);
+                    Some(users)
+                }),
             only_running: matches.get_flag("r"),
             negate_selection: matches.get_flag("deselect"),
         }
