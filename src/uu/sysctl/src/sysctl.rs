@@ -113,6 +113,18 @@ mod linux {
 #[cfg(target_os = "linux")]
 use linux::*;
 
+/// An error about the command line, followed by a pointer to `--help`.
+#[cfg(target_os = "linux")]
+fn usage_error(msg: &str) -> Box<dyn uucore::error::UError> {
+    uucore::error::USimpleError::new(
+        1,
+        format!(
+            "{msg}\nTry `{} --help' for more information.",
+            uucore::util_name()
+        ),
+    )
+}
+
 #[cfg(target_os = "linux")]
 #[uucore::main]
 pub fn uumain(args: impl uucore::Args) -> UResult<()> {
@@ -124,48 +136,38 @@ pub fn uumain(args: impl uucore::Args) -> UResult<()> {
         get_all_sysctl_variables()
     } else if let Some(vars) = matches.get_many::<String>("variables") {
         if names && matches.get_flag("quiet") {
-            return Err(uucore::error::USimpleError::new(
-                1,
-                format!(
-                    "options -N and -q cannot coexist\nTry `{} --help' for more information.",
-                    uucore::util_name()
-                ),
-            ));
+            return Err(usage_error("options -N and -q cannot coexist"));
         }
         vars.cloned().collect()
     } else if write {
-        return Err(uucore::error::USimpleError::new(
-            1,
-            format!(
-                "no variables specified\nTry `{} --help' for more information.",
-                uucore::util_name()
-            ),
-        ));
+        return Err(usage_error("no variables specified"));
     } else {
         uu_app().print_help()?;
         return Ok(());
     };
 
     for var_or_assignment in vars {
-        // With -w every argument must be an assignment. Like procps-ng, one
-        // without a value is reported and skipped.
-        if write && !var_or_assignment.contains('=') {
-            uucore::show!(uucore::error::USimpleError::new(
-                1,
-                "command line(0): invalid syntax, continuing..."
-            ));
-            continue;
-        }
-        if !var_or_assignment.is_empty() && !var_or_assignment.contains('=') {
-            if let Some(dir_vars) = directory_variables(&normalize_var(&var_or_assignment)) {
-                for var in dir_vars {
-                    if names {
-                        println!("{}", normalize_var(&var));
-                    } else {
-                        print_one_arg(&var, &matches);
-                    }
-                }
+        if !var_or_assignment.contains('=') {
+            // With -w every argument must be an assignment. Like procps-ng,
+            // one without a value is reported and skipped.
+            if write {
+                uucore::show!(uucore::error::USimpleError::new(
+                    1,
+                    "command line(0): invalid syntax, continuing..."
+                ));
                 continue;
+            }
+            if !var_or_assignment.is_empty() {
+                if let Some(dir_vars) = directory_variables(&normalize_var(&var_or_assignment)) {
+                    for var in dir_vars {
+                        if names {
+                            println!("{}", normalize_var(&var));
+                        } else {
+                            print_one_arg(&var, &matches);
+                        }
+                    }
+                    continue;
+                }
             }
         }
         print_one_arg(&var_or_assignment, &matches);
