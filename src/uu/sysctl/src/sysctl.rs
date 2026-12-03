@@ -46,20 +46,45 @@ mod linux {
     /// Returns the variables under `var` when it names a directory, like `kernel.random`.
     pub fn directory_variables(var: &str) -> Option<Vec<String>> {
         let path = variable_path(var);
-        // Operands like /proc/sys/kernel arrive here as ".proc.sys.kernel". procps-ng fails on
-        // them, and variable_path would drop PROC_SYS_ROOT because the path is absolute.
+        // Operands like /proc/sys/kernel arrive here as ".proc.sys.kernel", which procps-ng
+        // fails on.
         if var.starts_with('.') || !path.is_dir() {
             return None;
         }
         Some(get_sysctl_variables(&path))
     }
 
+    /// Swaps '.' and '/', which turns a name into its path under /proc/sys and back. A '.'
+    /// inside a path component, as in the interface eth0.100, is a '/' in the name.
+    fn swap_separators(var: &str) -> String {
+        let swapped = var
+            .bytes()
+            .map(|b| match b {
+                b'.' => b'/',
+                b'/' => b'.',
+                b => b,
+            })
+            .collect();
+        String::from_utf8(swapped).expect("swapping two ASCII bytes keeps UTF-8 valid")
+    }
+
+    /// Like procps-ng, an operand whose first separator is '/' is a path, so
+    /// net/ipv4/conf/eth0.100/forwarding is the variable net.ipv4.conf.eth0/100.forwarding.
     pub fn normalize_var(var: &str) -> String {
-        var.replace('/', ".")
+        if var
+            .find(['.', '/'])
+            .is_some_and(|i| var.as_bytes()[i] == b'/')
+        {
+            swap_separators(var)
+        } else {
+            var.to_string()
+        }
     }
 
     pub fn variable_path(var: &str) -> PathBuf {
-        Path::new(PROC_SYS_ROOT).join(var.replace('.', "/"))
+        // Not Path::join: a name starting with '.', like .etc.hostname, would turn into an
+        // absolute path and replace PROC_SYS_ROOT.
+        PathBuf::from(format!("{PROC_SYS_ROOT}/{}", swap_separators(var)))
     }
 
     pub fn get_sysctl(var: &str) -> std::io::Result<String> {
@@ -289,6 +314,29 @@ mod tests {
         assert_eq!(
             format_variable("a.b", value, false, false),
             "a.b = line 1\na.b = line 2\n"
+        );
+    }
+
+    #[test]
+    fn test_dot_inside_a_path_component() {
+        let path = std::path::Path::new;
+        assert_eq!(
+            variable_path("net.ipv4.conf.eth0/100.forwarding"),
+            path("/proc/sys/net/ipv4/conf/eth0.100/forwarding")
+        );
+        assert_eq!(
+            normalize_var("net/ipv4/conf/eth0.100/forwarding"),
+            "net.ipv4.conf.eth0/100.forwarding"
+        );
+        assert_eq!(
+            normalize_var("net.ipv4.conf.eth0/100.forwarding"),
+            "net.ipv4.conf.eth0/100.forwarding"
+        );
+        assert_eq!(normalize_var("kernel/ostype"), "kernel.ostype");
+        // A name starting with '.' stays under /proc/sys
+        assert_eq!(
+            variable_path(".etc.hostname"),
+            path("/proc/sys/etc/hostname")
         );
     }
 }
