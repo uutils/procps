@@ -9,6 +9,8 @@ use uucore::error::UResult;
 
 #[cfg(target_os = "linux")]
 mod linux {
+    use std::fs::File;
+    use std::io::Read;
     use std::path::{Path, PathBuf};
     use uucore::error::{FromIo, UIoError};
     use walkdir::WalkDir;
@@ -63,9 +65,13 @@ mod linux {
     }
 
     pub fn get_sysctl(var: &str) -> std::io::Result<String> {
-        Ok(std::fs::read_to_string(variable_path(var))?
-            .trim_end()
-            .to_string())
+        // Some handlers, like dev.cdrom.info's, only answer a read at offset 0
+        let mut file = File::open(variable_path(var))?;
+        let mut first = [0; 1024];
+        let n = file.read(&mut first)?;
+        let mut value = String::new();
+        (&first[..n]).chain(file).read_to_string(&mut value)?;
+        Ok(value.trim_end().to_string())
     }
 
     pub fn set_sysctl(var: &str, value: &str) -> std::io::Result<()> {

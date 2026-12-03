@@ -35,6 +35,21 @@ mod linux {
     }
 
     #[test]
+    fn test_get_value_answered_only_at_offset_0() {
+        // The handler behind dev.cdrom.info answers only a read at offset 0, so the
+        // value has to come in one read. Not every machine has the cdrom module.
+        if !std::path::Path::new("/proc/sys/dev/cdrom/info").exists() {
+            println!("Test skipped; /proc/sys/dev/cdrom/info does not exist");
+            return;
+        }
+        new_ucmd!()
+            .arg("-n")
+            .arg("dev.cdrom.info")
+            .succeeds()
+            .stdout_contains("drive name:");
+    }
+
+    #[test]
     fn test_get_key_only() {
         new_ucmd!()
             .arg("-N")
