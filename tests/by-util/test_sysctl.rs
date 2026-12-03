@@ -70,6 +70,40 @@ mod linux {
     }
 
     #[test]
+    fn test_name_starting_with_a_dot_stays_under_proc_sys() {
+        // .proc.version is /proc/sys//proc/version, which does not exist, not /proc/version
+        new_ucmd!()
+            .arg(".proc.version")
+            .fails()
+            .code_is(1)
+            .no_stdout()
+            .stderr_is("sysctl: error reading key '.proc.version': No such file or directory\n");
+    }
+
+    #[test]
+    fn test_slash_in_a_name() {
+        // A '/' in a name stands for a '.' inside a path component, so this is
+        // net/ipv4/conf/lo.forwarding, which does not exist
+        new_ucmd!()
+            .arg("net.ipv4.conf.lo/forwarding")
+            .fails()
+            .code_is(1)
+            .no_stdout()
+            .stderr_is(
+                "sysctl: error reading key 'net.ipv4.conf.lo/forwarding': No such file or directory\n",
+            );
+        // An operand whose first separator is '/' is a path
+        let forwarding = std::fs::read_to_string("/proc/sys/net/ipv4/conf/lo/forwarding").unwrap();
+        new_ucmd!()
+            .arg("net/ipv4/conf/lo/forwarding")
+            .succeeds()
+            .stdout_is(format!(
+                "net.ipv4.conf.lo.forwarding = {}\n",
+                forwarding.trim_end()
+            ));
+    }
+
+    #[test]
     fn test_names_with_quiet() {
         new_ucmd!()
             .args(&["-N", "-q", "kernel.ostype"])
