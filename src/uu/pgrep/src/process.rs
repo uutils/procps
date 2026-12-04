@@ -162,16 +162,8 @@ impl TryFrom<&str> for Teletype {
     type Error = ();
 
     fn try_from(value: &str) -> Result<Self, Self::Error> {
-        Self::try_from(PathBuf::from(value))
-    }
-}
-
-impl TryFrom<PathBuf> for Teletype {
-    type Error = ();
-
-    fn try_from(value: PathBuf) -> Result<Self, Self::Error> {
-        let path_str = value.to_str().ok_or(())?;
-        Ok(Self::Known(path_str.to_string()))
+        let name = value.strip_prefix("/dev/").unwrap_or(value);
+        Ok(Self::Known(format!("/dev/{name}")))
     }
 }
 
@@ -801,6 +793,21 @@ mod tests {
     use std::collections::HashSet;
 
     #[test]
+    fn test_teletype_from_name_without_dev_prefix() {
+        for (input, expected) in [
+            ("pts/0", "/dev/pts/0"),
+            ("tty1", "/dev/tty1"),
+            ("/dev/pts/0", "/dev/pts/0"),
+            ("/dev/tty1", "/dev/tty1"),
+        ] {
+            assert_eq!(
+                Teletype::try_from(input),
+                Ok(Teletype::Known(expected.to_string()))
+            );
+        }
+    }
+
+    #[test]
     #[cfg(target_os = "linux")]
     fn test_tty_resolution() {
         let test_content = r#"/dev/tty             /dev/tty        5       0 system:/dev/tty
@@ -889,7 +896,7 @@ unknown              /dev/tty        4 1-63 console"#;
             .flatten()
             .map(DirEntry::into_path)
             .flat_map(|it| it.read_link())
-            .flat_map(Teletype::try_from)
+            .filter_map(|it| Teletype::try_from(it.to_str()?).ok())
             .collect::<HashSet<_>>();
 
         if result.is_empty() {
