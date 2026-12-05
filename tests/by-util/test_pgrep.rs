@@ -768,3 +768,20 @@ fn test_pool_workqueue_release() {
         .succeeds()
         .stdout_matches(&Regex::new(MULTIPLE_PIDS).unwrap());
 }
+
+// -L only has meaning for the pidfile given with -F, which is checked
+// before any matching criteria.
+#[cfg(target_os = "linux")]
+#[test]
+fn test_logpidfile_without_pidfile() {
+    for args in [&["-L"][..], &["-L", "zzz"], &["--logpidfile", "zzz"]] {
+        new_ucmd!()
+            .args(args)
+            .fails()
+            .code_is(2)
+            .no_stdout()
+            .stderr_is(
+                "pgrep: -L without -F makes no sense\nTry `pgrep --help' for more information.\n",
+            );
+    }
+}
