@@ -11,6 +11,7 @@ use uucore::error::UResult;
 mod linux {
     use std::fs::File;
     use std::io::Read;
+    use std::os::unix::fs::PermissionsExt;
     use std::path::{Path, PathBuf};
     use uucore::error::{FromIo, UIoError};
     use walkdir::WalkDir;
@@ -99,6 +100,13 @@ mod linux {
         Ok(value.trim_end().to_string())
     }
 
+    /// Variables like vm.drop_caches can only be written, so there is no
+    /// value to show.
+    fn is_write_only(var: &str) -> bool {
+        std::fs::metadata(variable_path(var))
+            .is_ok_and(|metadata| metadata.is_file() && metadata.permissions().mode() & 0o444 == 0)
+    }
+
     pub fn set_sysctl(var: &str, value: &str) -> std::io::Result<()> {
         std::fs::write(variable_path(var), value)
     }
@@ -134,6 +142,9 @@ mod linux {
             } else {
                 Ok(Some((var, value_to_set.to_string())))
             }
+        } else if is_write_only(&var) {
+            // Like procps-ng, skip them without an error.
+            Ok(None)
         } else {
             let value = get_sysctl(&var)
                 .map_err(|e| e.map_err_context(|| format!("error reading key '{var}'")))?;
