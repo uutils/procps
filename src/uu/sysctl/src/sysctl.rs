@@ -142,13 +142,15 @@ mod linux {
             } else {
                 Ok(Some((var, value_to_set.to_string())))
             }
-        } else if is_write_only(&var) {
-            // Like procps-ng, skip them without an error.
-            Ok(None)
         } else {
-            let value = get_sysctl(&var)
-                .map_err(|e| e.map_err_context(|| format!("error reading key '{var}'")))?;
-            Ok(Some((var, value)))
+            match get_sysctl(&var) {
+                Ok(value) => Ok(Some((var, value))),
+                // Like procps-ng, skip them without an error. The mode is only
+                // checked after a failed read, so readable variables cost no
+                // extra stat.
+                Err(_) if is_write_only(&var) => Ok(None),
+                Err(e) => Err(e.map_err_context(|| format!("error reading key '{var}'"))),
+            }
         }
     }
 }
