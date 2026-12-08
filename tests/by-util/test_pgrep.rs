@@ -29,6 +29,15 @@ fn test_no_args() {
 }
 
 #[test]
+#[cfg(target_os = "linux")]
+fn test_empty_pattern() {
+    new_ucmd!()
+        .arg("")
+        .succeeds()
+        .stdout_matches(&Regex::new(MULTIPLE_PIDS).unwrap());
+}
+
+#[test]
 fn test_non_matching_pattern() {
     new_ucmd!()
         .arg("NONMATCHING")

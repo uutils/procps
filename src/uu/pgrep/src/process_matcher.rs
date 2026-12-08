@@ -133,7 +133,7 @@ pub fn get_match_settings(matches: &ArgMatches) -> UResult<Settings> {
         && settings.env.is_none()
         && !settings.require_handler
         && settings.pidfile.is_none()
-        && pattern.is_empty()
+        && !matches.contains_id("pattern")
     {
         return Err(USimpleError::new(
             2,
