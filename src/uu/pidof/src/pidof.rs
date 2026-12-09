@@ -109,13 +109,12 @@ fn collect_matched_pids(matches: &ArgMatches) -> Vec<usize> {
         .flat_map(|program| {
             let mut processed = Vec::new();
             for mut process in collected.clone() {
-                // A zombie has an empty command line, so it can only be told
-                // apart by its name.
-                let is_zombie = matches!(process.run_state(), Ok(RunState::Zombie));
+                // Like procps-ng, -z also matches a process with an empty
+                // command line (a zombie or a kernel thread) by its name.
                 if !match_process_name(
                     &mut process,
                     &program,
-                    with_workers || (with_zombies && is_zombie),
+                    with_workers || with_zombies,
                     match_scripts,
                 ) {
                     continue;
@@ -133,7 +132,8 @@ fn collect_matched_pids(matches: &ArgMatches) -> Vec<usize> {
                 {
                     continue;
                 }
-                if check_root && process.root().unwrap() != our_root {
+                // The root link of a zombie or of another user's process cannot be read.
+                if check_root && !process.root().is_ok_and(|root| root == our_root) {
                     continue;
                 }
 
