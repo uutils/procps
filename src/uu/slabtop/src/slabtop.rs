@@ -65,7 +65,6 @@ fn output_header(slabinfo: &SlabInfo) {
         percentage(slabinfo.total_active_slabs(), slabinfo.total_slabs(),)
     );
 
-    // TODO: I don't know the 'cache' meaning.
     println!(
         r" Active / Total Caches (% used)     : {} / {} ({:.1}%)",
         slabinfo.total_active_cache(),
