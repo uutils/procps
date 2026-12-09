@@ -175,26 +175,60 @@ where
     )
 }
 
+/// Parse the `-s` value: decimal digits with an optional fraction, a
+/// leading space or `+`, and `,` or `.` as the separator. Exponents, `inf`
+/// and `nan` are rejected, like procps-ng does.
+fn parse_seconds(input: &str) -> Option<f64> {
+    let number = input.trim_start();
+    let number = number.strip_prefix('+').unwrap_or(number);
+    let (int, frac) = number.split_once([',', '.']).unwrap_or((number, ""));
+    let digits_only = |part: &str| part.bytes().all(|b| b.is_ascii_digit());
+    if number.is_empty() || !digits_only(int) || !digits_only(frac) {
+        return None;
+    }
+    format!("0{int}.{frac}0").parse().ok()
+}
+
 #[uucore::main]
 pub fn uumain(args: impl uucore::Args) -> UResult<()> {
     let matches = uu_app().try_get_matches_from(args)?;
 
-    let count: Option<u64> = matches.get_one("count").copied();
-    let seconds: Option<f64> = matches.get_one("seconds").copied();
-
-    if count == Some(0) {
-        return Err(USimpleError::new(
-            1,
-            "count argument must be greater than 0",
-        ));
-    }
-
-    if seconds == Some(0.0) {
-        return Err(USimpleError::new(
-            1,
-            "seconds argument must be greater than 0",
-        ));
-    }
+    let count: Option<u64> = match matches.get_one::<String>("count") {
+        None => None,
+        Some(input) => match input.parse::<u64>() {
+            Ok(0) => {
+                return Err(USimpleError::new(
+                    1,
+                    "failed to parse count argument: '0': Numerical result out of range",
+                ));
+            }
+            Ok(count) => Some(count),
+            Err(_) => {
+                return Err(USimpleError::new(
+                    1,
+                    format!("failed to parse count argument: '{input}'"),
+                ));
+            }
+        },
+    };
+    let seconds: Option<f64> = match matches.get_one::<String>("seconds") {
+        None => None,
+        Some(input) => match parse_seconds(input) {
+            Some(seconds) if seconds > 0.0 => Some(seconds),
+            Some(_) => {
+                return Err(USimpleError::new(
+                    1,
+                    format!("seconds argument `{input}' is not positive number"),
+                ));
+            }
+            None => {
+                return Err(USimpleError::new(
+                    1,
+                    format!("seconds argument failed: '{input}': Invalid argument"),
+                ));
+            }
+        },
+    };
 
     let (count, seconds) = match (count, seconds) {
         (None, None) => (Some(1), 1.0),
@@ -273,13 +307,11 @@ pub fn uu_app() -> Command {
             // accept 1 as well as 0.5, 0.55, ...
             arg!(-s --seconds "repeat printing every N seconds")
                 .action(ArgAction::Set)
-                .value_name("N")
-                .value_parser(clap::value_parser!(f64)),
+                .value_name("N"),
             // big int because predecesor accepts them as well (some scripts might have huge values as some sort of infinite)
             arg!(-c --count "repeat printing N times, then exit")
                 .action(ArgAction::Set)
-                .value_name("N")
-                .value_parser(clap::value_parser!(u64)),
+                .value_name("N"),
             arg!(-L --line "show output on a single line").action(ArgAction::SetTrue),
             arg!(-w --wide "wide output").action(ArgAction::SetTrue),
             arg!(   --help "display this help and exit").action(ArgAction::Help),

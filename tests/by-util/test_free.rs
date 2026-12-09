@@ -124,7 +124,7 @@ fn test_count_zero() {
         .arg("--count=0")
         .fails()
         .code_is(1)
-        .stderr_only("free: count argument must be greater than 0\n");
+        .stderr_only("free: failed to parse count argument: '0': Numerical result out of range\n");
 }
 
 #[test]
@@ -160,7 +160,7 @@ fn test_seconds_zero() {
             .arg("0")
             .fails()
             .code_is(1)
-            .stderr_only("free: seconds argument must be greater than 0\n");
+            .stderr_only("free: seconds argument `0' is not positive number\n");
     }
 }
 
@@ -232,4 +232,26 @@ fn assert_default_format(s: &str) {
     for pattern in patterns {
         assert!(pattern.is_match(lines.next().unwrap()));
     }
+}
+
+#[test]
+fn test_seconds_rejects_exponent_inf_and_nan() {
+    for value in ["1e1", "inf", "nan", "abc"] {
+        new_ucmd!()
+            .args(&["-s", value, "-c", "1"])
+            .fails()
+            .code_is(1)
+            .stderr_only(format!(
+                "free: seconds argument failed: '{value}': Invalid argument\n"
+            ));
+    }
+}
+
+#[test]
+fn test_count_not_a_number() {
+    new_ucmd!()
+        .args(&["-c", "abc"])
+        .fails()
+        .code_is(1)
+        .stderr_only("free: failed to parse count argument: 'abc'\n");
 }
