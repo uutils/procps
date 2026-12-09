@@ -175,18 +175,44 @@ where
     )
 }
 
-/// Parse the `-s` value: decimal digits with an optional fraction, a
-/// leading space or `+`, and `,` or `.` as the separator. Exponents, `inf`
-/// and `nan` are rejected, like procps-ng does.
+/// Leading white space as skipped by `strtod` and `strtol` in C.
+const C_SPACE: [char; 6] = [' ', '\t', '\n', '\x0b', '\x0c', '\r'];
+
+/// Parse the `-s` value: leading white space, an optional sign, decimal
+/// digits with an optional fraction and `,` or `.` as the separator.
+/// Exponents, `inf` and `nan` are rejected, like procps-ng does.
 fn parse_seconds(input: &str) -> Option<f64> {
-    let number = input.trim_start();
-    let number = number.strip_prefix('+').unwrap_or(number);
-    let (int, frac) = number.split_once([',', '.']).unwrap_or((number, ""));
-    let digits_only = |part: &str| part.bytes().all(|b| b.is_ascii_digit());
-    if number.is_empty() || !digits_only(int) || !digits_only(frac) {
+    if input.is_empty() {
         return None;
     }
-    format!("0{int}.{frac}0").parse().ok()
+    let number = input.trim_start_matches(C_SPACE);
+    let (sign, number) = match number.strip_prefix(['+', '-']) {
+        Some(rest) => (&number[..1], rest),
+        None => ("", number),
+    };
+    let (int, frac) = number.split_once([',', '.']).unwrap_or((number, ""));
+    let digits_only = |part: &str| part.bytes().all(|b| b.is_ascii_digit());
+    if !digits_only(int) || !digits_only(frac) {
+        return None;
+    }
+    format!("{sign}0{int}.{frac}0").parse().ok()
+}
+
+/// Parse the `-c` value. The error tells whether the value is a number out
+/// of range (negative, zero or too large), which procps-ng reports apart.
+fn parse_count(input: &str) -> Result<u64, bool> {
+    let number = input.trim_start_matches(C_SPACE);
+    let (negative, digits) = match number.strip_prefix(['+', '-']) {
+        Some(rest) => (number.starts_with('-'), rest),
+        None => (false, number),
+    };
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(false);
+    }
+    match digits.parse::<u64>() {
+        Ok(count) if count > 0 && !negative => Ok(count),
+        _ => Err(true),
+    }
 }
 
 #[uucore::main]
@@ -195,26 +221,27 @@ pub fn uumain(args: impl uucore::Args) -> UResult<()> {
 
     let count: Option<u64> = match matches.get_one::<String>("count") {
         None => None,
-        Some(input) => match input.parse::<u64>() {
-            Ok(0) => {
-                return Err(USimpleError::new(
-                    1,
-                    "failed to parse count argument: '0': Numerical result out of range",
-                ));
-            }
+        Some(input) => match parse_count(input) {
             Ok(count) => Some(count),
-            Err(_) => {
+            Err(out_of_range) => {
+                let reason = if out_of_range {
+                    ": Numerical result out of range"
+                } else {
+                    ""
+                };
                 return Err(USimpleError::new(
                     1,
-                    format!("failed to parse count argument: '{input}'"),
+                    format!("failed to parse count argument: '{input}'{reason}"),
                 ));
             }
         },
     };
     let seconds: Option<f64> = match matches.get_one::<String>("seconds") {
         None => None,
+        // procps-ng waits a whole number of microseconds, so less than one
+        // microsecond is not positive.
         Some(input) => match parse_seconds(input) {
-            Some(seconds) if seconds > 0.0 => Some(seconds),
+            Some(seconds) if seconds >= 0.000_001 => Some(seconds),
             Some(_) => {
                 return Err(USimpleError::new(
                     1,
@@ -307,10 +334,12 @@ pub fn uu_app() -> Command {
             // accept 1 as well as 0.5, 0.55, ...
             arg!(-s --seconds "repeat printing every N seconds")
                 .action(ArgAction::Set)
+                .allow_hyphen_values(true)
                 .value_name("N"),
             // big int because predecesor accepts them as well (some scripts might have huge values as some sort of infinite)
             arg!(-c --count "repeat printing N times, then exit")
                 .action(ArgAction::Set)
+                .allow_hyphen_values(true)
                 .value_name("N"),
             arg!(-L --line "show output on a single line").action(ArgAction::SetTrue),
             arg!(-w --wide "wide output").action(ArgAction::SetTrue),

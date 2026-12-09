@@ -255,3 +255,41 @@ fn test_count_not_a_number() {
         .code_is(1)
         .stderr_only("free: failed to parse count argument: 'abc'\n");
 }
+
+#[test]
+fn test_seconds_negative_or_below_one_microsecond() {
+    for value in ["-1", "-0", " -1", "+", "0.0000001"] {
+        new_ucmd!()
+            .args(&["-s", value, "-c", "1"])
+            .fails()
+            .code_is(1)
+            .stderr_only(format!(
+                "free: seconds argument `{value}' is not positive number\n"
+            ));
+    }
+    new_ucmd!()
+        .args(&["-s", "--1", "-c", "1"])
+        .fails()
+        .code_is(1)
+        .stderr_only("free: seconds argument failed: '--1': Invalid argument\n");
+}
+
+#[test]
+fn test_count_out_of_range() {
+    for value in ["-1", "+0", " -1", "18446744073709551616"] {
+        new_ucmd!()
+            .args(&["-c", value])
+            .fails()
+            .code_is(1)
+            .stderr_only(format!(
+                "free: failed to parse count argument: '{value}': Numerical result out of range\n"
+            ));
+    }
+}
+
+#[test]
+fn test_count_leading_space_and_sign() {
+    for value in [" 1", "+1", " +1"] {
+        new_ucmd!().args(&["-c", value]).succeeds();
+    }
+}
