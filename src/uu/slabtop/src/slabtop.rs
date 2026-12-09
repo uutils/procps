@@ -21,8 +21,6 @@ pub fn uumain(args: impl uucore::Args) -> UResult<()> {
 
     let slabinfo = SlabInfo::new()?.sort(*sort_flag, false);
 
-    println!("{slabinfo:?}");
-
     if matches.get_flag("once") {
         output_header(&slabinfo);
         println!();
