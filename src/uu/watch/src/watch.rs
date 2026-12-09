@@ -14,7 +14,11 @@ use uucore::error::UResult;
 
 fn parse_interval(input: &str) -> Result<Duration, ParseIntError> {
     // A negative interval is accepted and raised to the minimum, like procps-ng.
-    if let Some(rest) = input.strip_prefix('-') {
+    // Only one sign is allowed: "--1" and "-+1" are rejected.
+    if let Some(rest) = input
+        .strip_prefix('-')
+        .filter(|rest| !rest.starts_with(['-', '+']))
+    {
         parse_interval(rest)?;
         return Ok(Duration::from_millis(100));
     }

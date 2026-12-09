@@ -71,10 +71,12 @@ fn test_negative_interval_is_accepted() {
 
 #[test]
 fn test_invalid_negative_interval() {
-    new_ucmd!()
-        .args(&["-n", "-x", TRUE_CMD])
-        .fails()
-        .stderr_contains("Invalid argument");
+    for interval in ["-x", "--1", "-+1"] {
+        new_ucmd!()
+            .args(&["-n", interval, TRUE_CMD])
+            .fails()
+            .stderr_contains("Invalid argument");
+    }
 }
 
 #[test]
