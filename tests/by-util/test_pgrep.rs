@@ -59,7 +59,7 @@ fn test_too_many_patterns() {
 
 #[test]
 fn test_invalid_arg() {
-    new_ucmd!().arg("--definitely-invalid").fails().code_is(1);
+    new_ucmd!().arg("--definitely-invalid").fails().code_is(2);
 }
 
 #[test]
@@ -450,7 +450,7 @@ fn test_invalid_username() {
     new_ucmd!()
         .arg("--uid=DOES_NOT_EXIST")
         .fails()
-        .code_is(1)
+        .code_is(2)
         .stderr_contains("invalid user name");
 }
 
@@ -460,7 +460,7 @@ fn test_invalid_group_name() {
     new_ucmd!()
         .arg("--group=DOES_NOT_EXIST")
         .fails()
-        .code_is(1)
+        .code_is(2)
         .stderr_contains("invalid group name");
 }
 
