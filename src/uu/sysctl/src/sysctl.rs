@@ -135,6 +135,14 @@ mod linux {
                 Ok(Some((var, value_to_set.to_string())))
             }
         } else {
+            // Like procps-ng, a key that cannot be read by its owner, such as
+            // vm.drop_caches, is skipped without a word.
+            if let Ok(metadata) = std::fs::metadata(variable_path(&var)) {
+                use std::os::unix::fs::PermissionsExt;
+                if metadata.is_file() && metadata.permissions().mode() & 0o400 == 0 {
+                    return Ok(None);
+                }
+            }
             let value = get_sysctl(&var)
                 .map_err(|e| e.map_err_context(|| format!("error reading key '{var}'")))?;
             Ok(Some((var, value)))
@@ -159,9 +167,9 @@ fn usage_error(msg: &str) -> Box<dyn uucore::error::UError> {
 #[cfg(target_os = "linux")]
 #[uucore::main]
 pub fn uumain(args: impl uucore::Args) -> UResult<()> {
-    let matches = uu_app().try_get_matches_from(args)?;
+    let args: Vec<_> = args.collect();
+    let matches = uu_app().try_get_matches_from(&args)?;
     let names = matches.get_flag("names");
-    let write = matches.get_flag("write");
 
     let vars = if matches.get_flag("all") {
         get_all_sysctl_variables()
@@ -170,12 +178,15 @@ pub fn uumain(args: impl uucore::Args) -> UResult<()> {
             return Err(usage_error("options -N and -q cannot coexist"));
         }
         vars.cloned().collect()
-    } else if write {
+    } else if args.len() > 1 {
+        // Options without any variable, as in procps-ng.
         return Err(usage_error("no variables specified"));
     } else {
-        uu_app().print_help()?;
-        return Ok(());
+        // No arguments at all: the usage goes to stderr and the status is 1.
+        eprintln!("{}", uu_app().render_help());
+        return Err(uucore::error::ExitCode::new(1));
     };
+    let write = matches.get_flag("write");
 
     for var_or_assignment in vars {
         if !var_or_assignment.contains('=') {
