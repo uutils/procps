@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use clap::{crate_version, Arg, ArgAction, ArgMatches, Command};
 #[cfg(unix)]
 use rustix::process::geteuid;
-use uu_pgrep::process::{walk_process, ProcessInformation};
+use uu_pgrep::process::{walk_process, ProcessInformation, RunState};
 use uucore::error::UResult;
 
 #[uucore::main]
@@ -85,6 +85,7 @@ fn collect_matched_pids(matches: &ArgMatches) -> Vec<usize> {
         .collect();
     let with_workers = matches.get_flag("with-workers");
     let match_scripts = matches.get_flag("x");
+    let with_zombies = matches.get_flag("z");
 
     let collected = walk_process().collect::<Vec<_>>();
     let arg_omit_pid = matches
@@ -108,10 +109,28 @@ fn collect_matched_pids(matches: &ArgMatches) -> Vec<usize> {
         .flat_map(|program| {
             let mut processed = Vec::new();
             for mut process in collected.clone() {
-                if !match_process_name(&mut process, &program, with_workers, match_scripts) {
+                // A zombie has an empty command line, so it can only be told
+                // apart by its name.
+                let is_zombie = matches!(process.run_state(), Ok(RunState::Zombie));
+                if !match_process_name(
+                    &mut process,
+                    &program,
+                    with_workers || (with_zombies && is_zombie),
+                    match_scripts,
+                ) {
                     continue;
                 }
                 if arg_omit_pid.contains(&process.pid) {
+                    continue;
+                }
+                // Like procps-ng, zombies and processes in uninterruptible
+                // wait are only listed with -z.
+                if !with_zombies
+                    && matches!(
+                        process.run_state(),
+                        Ok(RunState::Zombie | RunState::UninterruptibleWait)
+                    )
+                {
                     continue;
                 }
                 if check_root && process.root().unwrap() != our_root {
@@ -213,6 +232,12 @@ pub fn uu_app() -> Command {
                 .short('w')
                 .long("with-workers")
                 .help("Show kernel worker threads as well")
+                .action(ArgAction::SetTrue),
+        )
+        .arg(
+            Arg::new("z")
+                .short('z')
+                .help("List zombie and I/O waiting processes")
                 .action(ArgAction::SetTrue),
         )
         .arg(

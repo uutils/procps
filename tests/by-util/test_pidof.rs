@@ -184,3 +184,34 @@ fn test_script() {
     executed_via_sh_child.kill().unwrap();
     executed_via_sh_child.wait().unwrap();
 }
+
+#[test]
+#[cfg(target_os = "linux")]
+fn test_zombies_only_with_z() {
+    // A child that is never waited for stays a zombie, with an empty command line.
+    let child = std::process::Command::new("sh")
+        .args(["-c", "exit 0"])
+        .spawn()
+        .unwrap();
+    let pid = child.id().to_string();
+    let stat = format!("/proc/{pid}/stat");
+    for _ in 0..100 {
+        let state = std::fs::read_to_string(&stat).unwrap_or_default();
+        if state
+            .rsplit(") ")
+            .next()
+            .is_some_and(|s| s.starts_with('Z'))
+        {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+
+    let listed = |args: &[&str]| {
+        let out = new_ucmd!().args(args).run().stdout_str().to_string();
+        out.split_whitespace().any(|p| p == pid)
+    };
+    assert!(!listed(&["sh"]));
+    assert!(listed(&["-z", "sh"]));
+    drop(child);
+}
