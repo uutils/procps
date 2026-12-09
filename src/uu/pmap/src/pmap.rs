@@ -136,6 +136,16 @@ pub fn uumain(args: impl uucore::Args) -> UResult<()> {
         .get_many::<String>(options::PID)
         .expect("PID required");
 
+    // Like procps-ng, reject the whole command line before showing anything
+    // if one operand is not a positive process id.
+    let pids: Vec<&String> = pids.collect();
+    if let Some(bad) = pids
+        .iter()
+        .find(|pid| !matches!(pid.parse::<u32>(), Ok(n) if n > 0))
+    {
+        return Err(USimpleError::new(1, format!("invalid process id: {bad}")));
+    }
+
     for pid in pids {
         match parse_cmdline(pid) {
             Ok(cmdline) => {

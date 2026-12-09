@@ -683,3 +683,23 @@ fn assert_device_format(pid: u32, s: &str, quiet: bool, show_path: bool) {
         );
     }
 }
+
+#[test]
+fn test_invalid_pid_operand() {
+    new_ucmd!()
+        .arg("abc")
+        .fails()
+        .code_is(1)
+        .stdout_is("")
+        .stderr_contains("invalid process id: abc");
+}
+
+#[test]
+fn test_invalid_pid_operand_after_valid_one() {
+    let pid = std::process::id().to_string();
+    new_ucmd!()
+        .args(&[pid.as_str(), "abc"])
+        .fails()
+        .code_is(1)
+        .stdout_is("");
+}
