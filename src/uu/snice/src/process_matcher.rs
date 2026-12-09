@@ -57,6 +57,9 @@ impl Settings {
         let tty = matches
             .get_many::<String>("tty")
             .unwrap_or_default()
+            // Like procps-ng, a terminal without a character device under
+            // /dev selects nothing.
+            .filter(|name| tty_exists(name))
             .flat_map(|it| Teletype::try_from(it.as_str()))
             .map(SelectedTarget::Tty)
             .collect::<Vec<_>>();
@@ -65,11 +68,11 @@ impl Settings {
             .get_many::<String>("user")
             .unwrap_or_default()
             // Like procps-ng, a user that does not exist selects nothing.
+            // procps-ng does not accept a numeric uid here either.
             .filter(|name| {
                 crate::action::users()
                     .iter()
                     .any(|u| u.name() == name.as_str())
-                    || name.parse::<u32>().is_ok()
             })
             .map(Into::into)
             .map(SelectedTarget::User)
@@ -88,6 +91,17 @@ impl Settings {
             Some(collected)
         }
     }
+}
+
+#[cfg(unix)]
+fn tty_exists(name: &str) -> bool {
+    use std::os::unix::fs::FileTypeExt;
+    std::fs::metadata(format!("/dev/{name}")).is_ok_and(|m| m.file_type().is_char_device())
+}
+
+#[cfg(not(unix))]
+fn tty_exists(_name: &str) -> bool {
+    true
 }
 
 #[allow(clippy::cognitive_complexity)]

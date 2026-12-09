@@ -41,3 +41,14 @@ fn test_unknown_user_selects_nothing() {
         .code_is(1)
         .stderr_contains("no process selection criteria");
 }
+
+#[test]
+fn test_numeric_uid_or_missing_tty_selects_nothing() {
+    for args in [["-u", "0"], ["-t", "no/such/tty"], ["-t", "/dev/null"]] {
+        new_ucmd!()
+            .args(&args)
+            .fails()
+            .code_is(1)
+            .stderr_contains("no process selection criteria");
+    }
+}
