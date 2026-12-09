@@ -64,6 +64,13 @@ impl Settings {
         let user = matches
             .get_many::<String>("user")
             .unwrap_or_default()
+            // Like procps-ng, a user that does not exist selects nothing.
+            .filter(|name| {
+                crate::action::users()
+                    .iter()
+                    .any(|u| u.name() == name.as_str())
+                    || name.parse::<u32>().is_ok()
+            })
             .map(Into::into)
             .map(SelectedTarget::User)
             .collect::<Vec<_>>();
