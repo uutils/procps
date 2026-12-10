@@ -134,3 +134,18 @@ fn test_proc_path_pid() {
 fn test_invalid_arg() {
     new_ucmd!().arg("--definitely-invalid").fails().code_is(1);
 }
+
+#[test]
+#[cfg(target_os = "linux")]
+fn test_pid_must_be_spelled_canonically() {
+    // procps-ng reads /proc/<arg>/cwd literally, so "+1", "01" and a pid that
+    // does not fit a pid_t do not name an existing process.
+    for arg in ["+1", "01", "4294967297", " 1"] {
+        new_ucmd!()
+            .arg(arg)
+            .fails()
+            .code_is(1)
+            .no_stdout()
+            .stderr_is(format!("{arg}: No such process\n"));
+    }
+}
