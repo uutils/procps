@@ -215,8 +215,13 @@ fn test_zombies_only_with_z() {
     assert!(listed(&["-z", "sh"]));
 
     // The root link of a zombie cannot be read: -c must skip it, not panic.
+    // Like procps-ng, -c is ignored unless the user is root.
     let result = new_ucmd!().args(&["-z", "-c", "sh"]).run();
-    assert!(!result.stdout_str().split_whitespace().any(|p| p == pid));
+    let is_root = rustix::process::geteuid().as_raw() == 0;
+    assert_eq!(
+        result.stdout_str().split_whitespace().any(|p| p == pid),
+        !is_root
+    );
     result.no_stderr();
     drop(child);
 }
