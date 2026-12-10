@@ -68,13 +68,26 @@ impl Settings {
         if delay > i64::from(u32::MAX) {
             return Err(USimpleError::new(1, "too large delay value"));
         }
-        let scale = parse_number(matches.get_one::<String>("scale").unwrap())?;
-        if scale < 0 {
+        // procps-ng reads the scale with strtod(), so decimals and exponents are fine
+        let scale_arg = matches.get_one::<String>("scale").unwrap();
+        let scale = scale_arg
+            .trim_start_matches(|c| matches!(c, ' ' | '\t'..='\r'))
+            .parse::<f64>()
+            .map_err(|_| {
+                USimpleError::new(1, format!("failed to parse argument: '{scale_arg}'"))
+            })?;
+        if scale.is_infinite() && !scale_arg.to_ascii_lowercase().contains("inf") {
+            return Err(USimpleError::new(
+                1,
+                format!("failed to parse argument: '{scale_arg}': Numerical result out of range"),
+            ));
+        }
+        if scale < 0.0 {
             return Err(USimpleError::new(1, "scale cannot be negative"));
         }
         Ok(Settings {
             delay: delay as u64,
-            scale: usize::try_from(scale).unwrap_or(usize::MAX),
+            scale: scale as usize,
             is_modern: matches.get_flag("modern"),
         })
     }

@@ -20,6 +20,8 @@ fn test_invalid_delay_and_scale() {
         (&["-d", "1.5"], "failed to parse argument: '1.5'"),
         (&["-d", "9223372036854775808"], "Numerical result out of range"),
         (&["-s", "-5"], "scale cannot be negative"),
+        (&["-s", "-0.5"], "scale cannot be negative"),
+        (&["-s", "-1e-3"], "scale cannot be negative"),
         (&["-s", "abc"], "failed to parse argument: 'abc'"),
     ] {
         new_ucmd!()
