@@ -5,12 +5,12 @@
 
 use clap::crate_version;
 use clap::{Arg, ArgAction, Command};
-use std::io::{Error, ErrorKind};
+use std::io::{stderr, stdout, Error, ErrorKind, Write};
 use std::num::ParseIntError;
 use std::process::{Command as SystemCommand, Stdio};
 use std::thread::sleep;
 use std::time::Duration;
-use uucore::error::UResult;
+use uucore::error::{ExitCode, UResult, USimpleError};
 
 fn parse_interval(input: &str) -> Result<Duration, ParseIntError> {
     // Find index where to split string into seconds and nanos
@@ -63,6 +63,21 @@ pub fn uumain(args: impl uucore::Args) -> UResult<()> {
         .expect("required argument")
         .collect();
     let exec = matches.get_flag("exec");
+    let beep = matches.get_flag("beep");
+    let errexit = matches.get_flag("errexit");
+    let chgexit = matches.get_flag("chgexit");
+    let equexit = match matches.get_one::<String>("equexit") {
+        None => None,
+        Some(input) => match input.parse::<u64>() {
+            Ok(cycles) => Some(cycles),
+            Err(_) => {
+                return Err(USimpleError::new(
+                    1,
+                    format!("failed to parse argument: '{input}': Invalid argument"),
+                ));
+            }
+        },
+    };
     let interval = match matches.get_one::<String>("interval") {
         None => Duration::from_secs(2),
         Some(input) => match parse_interval(input) {
@@ -83,6 +98,9 @@ pub fn uumain(args: impl uucore::Args) -> UResult<()> {
         .map(|arg| arg.as_str())
         .collect::<Vec<_>>()
         .join(" ");
+
+    let mut previous: Option<Vec<u8>> = None;
+    let mut unchanged_cycles = 0;
 
     loop {
         let mut command = if exec {
@@ -106,19 +124,46 @@ pub fn uumain(args: impl uucore::Args) -> UResult<()> {
         };
 
         let output = command
-            .stdout(Stdio::inherit())
-            .stderr(Stdio::inherit())
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
             .output()?;
 
+        stdout().write_all(&output.stdout)?;
+        stdout().flush()?;
+        stderr().write_all(&output.stderr)?;
+
         if !output.status.success() {
-            eprintln!("watch: command failed: {:?}", output.status);
-            break;
+            if beep {
+                stdout().write_all(b"\x07")?;
+                stdout().flush()?;
+            }
+            if errexit {
+                eprintln!("watch: command exit with a non-zero status");
+                return Err(ExitCode::new(8));
+            }
         }
+
+        // The output and the error output are compared together.
+        let mut current = output.stdout;
+        current.extend_from_slice(&output.stderr);
+        if let Some(previous) = &previous {
+            if *previous != current {
+                if chgexit {
+                    return Ok(());
+                }
+                unchanged_cycles = 0;
+            } else {
+                unchanged_cycles += 1;
+                if equexit.is_some_and(|cycles| unchanged_cycles >= cycles) {
+                    return Ok(());
+                }
+            }
+        }
+        previous = Some(current);
 
         sleep(interval);
     }
-
-    Ok(())
 }
 
 pub fn uu_app() -> Command {
