@@ -19,10 +19,8 @@ pub fn uumain(args: impl uucore::Args) -> UResult<()> {
         // A pid can also be given as /proc/PID, like in procps-ng.
         let number = pid_str.strip_prefix("/proc/").unwrap_or(pid_str);
         // Like strtol(): optional leading blanks and sign, then digits only.
-        let digits = number
-            .trim_start()
-            .strip_prefix('+')
-            .unwrap_or(number.trim_start());
+        let trimmed = number.trim_start_matches(|c| matches!(c, ' ' | '\t'..='\r'));
+        let digits = trimmed.strip_prefix('+').unwrap_or(trimmed);
         match digits.parse::<i64>() {
             // PIDs start at 1, hence 0 is invalid
             Ok(1..) if digits.bytes().all(|b| b.is_ascii_digit()) => {}

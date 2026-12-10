@@ -149,3 +149,16 @@ fn test_pid_must_be_spelled_canonically() {
             .stderr_is(format!("{arg}: No such process\n"));
     }
 }
+
+#[test]
+fn test_unicode_space_is_not_a_blank() {
+    // strtol() only skips ASCII blanks.
+    for arg in ["\u{3000}1", "++1", "99999999999999999999"] {
+        new_ucmd!()
+            .arg(arg)
+            .fails()
+            .code_is(1)
+            .no_stdout()
+            .stderr_contains(format!("invalid process id: {arg}"));
+    }
+}
