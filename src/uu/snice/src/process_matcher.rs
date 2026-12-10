@@ -99,9 +99,10 @@ fn tty_exists(name: &str) -> bool {
     std::fs::metadata(format!("/dev/{name}")).is_ok_and(|m| m.file_type().is_char_device())
 }
 
+// There is no /dev of terminals here, so no terminal exists.
 #[cfg(not(unix))]
 fn tty_exists(_name: &str) -> bool {
-    true
+    false
 }
 
 #[allow(clippy::cognitive_complexity)]
