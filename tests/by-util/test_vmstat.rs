@@ -123,6 +123,10 @@ fn test_invalid_delay_and_count() {
         (&["abc"], "failed to parse argument: 'abc'"),
         (&["1", "1.5"], "failed to parse argument: '1.5'"),
         (&["1", "99999999999999999999"], "Numerical result out of range"),
+        (&["9223372036854775808"], "Numerical result out of range"),
+        (&["0", "x"], "delay must be positive integer"),
+        (&["-s", "0"], "delay must be positive integer"),
+        (&["-d", "4294967296"], "too large delay value"),
     ] {
         new_ucmd!()
             .args(args)
