@@ -109,7 +109,12 @@ fn test_disk_sum() {
 #[test]
 #[cfg(target_os = "linux")]
 fn test_forks_wins_over_other_modes() {
-    for args in [&["-s", "-f"][..], &["-f", "-d"], &["-D", "-f"], &["-p", "sda", "-f"]] {
+    for args in [
+        &["-s", "-f"][..],
+        &["-f", "-d"],
+        &["-D", "-f"],
+        &["-p", "sda", "-f"],
+    ] {
         new_ucmd!().args(args).succeeds().stdout_contains("forks");
     }
 }
@@ -122,7 +127,10 @@ fn test_invalid_delay_and_count() {
         (&["4294967296", "1"], "too large delay value"),
         (&["abc"], "failed to parse argument: 'abc'"),
         (&["1", "1.5"], "failed to parse argument: '1.5'"),
-        (&["1", "99999999999999999999"], "Numerical result out of range"),
+        (
+            &["1", "99999999999999999999"],
+            "Numerical result out of range",
+        ),
         (&["9223372036854775808"], "Numerical result out of range"),
         (&["0", "x"], "delay must be positive integer"),
         (&["-s", "0"], "delay must be positive integer"),
