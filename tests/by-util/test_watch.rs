@@ -200,6 +200,10 @@ fn test_equexit_stops_after_unchanged_cycles() {
         .args(&["-q", "1", "-n", "0.1", "echo same"])
         .succeeds()
         .stdout_is("same\nsame\n");
+    new_ucmd!()
+        .args(&["-q", "0", "-n", "0.1", "echo same"])
+        .succeeds()
+        .stdout_is("same\n");
 }
 
 #[test]

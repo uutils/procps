@@ -155,10 +155,11 @@ pub fn uumain(args: impl uucore::Args) -> UResult<()> {
                 unchanged_cycles = 0;
             } else {
                 unchanged_cycles += 1;
-                if equexit.is_some_and(|cycles| unchanged_cycles >= cycles) {
-                    return Ok(());
-                }
             }
+        }
+        // Like procps-ng, `-q 0` stops after the first run.
+        if equexit.is_some_and(|cycles| unchanged_cycles >= cycles) {
+            return Ok(());
         }
         previous = Some(current);
 
