@@ -25,6 +25,8 @@ fn test_conflict_arg() {
 #[test]
 fn test_invalid_number() {
     new_ucmd!().arg("-1").fails().code_is(1);
+    // the delay is only validated where vmstat reads /proc
+    #[cfg(target_os = "linux")]
     new_ucmd!().arg("0").fails().code_is(1);
 }
 
