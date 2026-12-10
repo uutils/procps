@@ -295,7 +295,6 @@ fn print_data(
     println!("{}", data.join(" "));
 }
 
-#[allow(clippy::cognitive_complexity)]
 /// Parse a delay or count like procps-ng does (strtol): blanks and a `+` sign
 /// are accepted before the digits.
 #[cfg(target_os = "linux")]
@@ -316,6 +315,7 @@ fn parse_number(arg: &str) -> UResult<u64> {
     })
 }
 
+#[allow(clippy::cognitive_complexity)]
 pub fn uu_app() -> Command {
     Command::new(uucore::util_name())
         .version(crate_version!())
