@@ -69,12 +69,12 @@ impl Settings {
             .unwrap_or_default()
             // Like procps-ng, a user that does not exist selects nothing.
             // procps-ng does not accept a numeric uid here either.
-            .filter(|name| {
+            .filter_map(|name| {
                 crate::action::users()
                     .iter()
-                    .any(|u| u.name() == name.as_str())
+                    .find(|u| u.name() == name.as_str())
+                    .map(|u| u.id().clone())
             })
-            .map(Into::into)
             .map(SelectedTarget::User)
             .collect::<Vec<_>>();
 

@@ -44,7 +44,8 @@ fn test_unknown_user_selects_nothing() {
 
 #[test]
 fn test_numeric_uid_or_missing_tty_selects_nothing() {
-    for args in [["-u", "0"], ["-t", "no/such/tty"], ["-t", "/dev/null"]] {
+    // "pts" exists under /dev but is a directory, not a terminal.
+    for args in [["-u", "0"], ["-t", "no/such/tty"], ["-t", "pts"]] {
         new_ucmd!()
             .args(&args)
             .fails()
