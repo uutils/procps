@@ -25,7 +25,6 @@ fn test_interactive_conflict_args() {
 fn test_interactive_with_a_missing_process_does_not_panic() {
     new_ucmd!()
         .args(&["-i", "-p", "4194999"])
-        .pipe_in("n\n")
         .succeeds()
         .no_output();
 }
