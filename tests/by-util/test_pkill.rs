@@ -76,3 +76,20 @@ fn test_too_long_pattern() {
 fn test_invalid_queue() {
     new_ucmd!().args(&["-q"]).fails().code_is(1);
 }
+
+// -L only has meaning for the pidfile given with -F, which is checked
+// before any matching criteria.
+#[cfg(unix)]
+#[test]
+fn test_logpidfile_without_pidfile() {
+    for args in [&["-L"][..], &["-L", "zzz"], &["--logpidfile", "zzz"]] {
+        new_ucmd!()
+            .args(args)
+            .fails()
+            .code_is(2)
+            .no_stdout()
+            .stderr_is(
+                "pkill: -L without -F makes no sense\nTry `pkill --help' for more information.\n",
+            );
+    }
+}
