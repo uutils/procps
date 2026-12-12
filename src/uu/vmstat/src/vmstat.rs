@@ -8,7 +8,6 @@ mod picker;
 
 #[cfg(target_os = "linux")]
 use crate::picker::{get_disk_sum, get_pickers, get_stats, Picker};
-use clap::value_parser;
 #[allow(unused_imports)]
 use clap::{arg, crate_version, ArgMatches, Command};
 #[allow(unused_imports)]
@@ -32,6 +31,22 @@ pub fn uumain(args: impl uucore::Args) -> UResult<()> {
         if matches.get_flag("forks") {
             return print_forks();
         }
+        // procps-ng validates the delay before looking at anything else but -f
+        let delay = matches
+            .get_one::<String>("delay")
+            .map(|d| parse_number(d))
+            .transpose()?;
+        if delay.is_some_and(|d| d <= 0) {
+            return Err(USimpleError::new(1, "delay must be positive integer"));
+        }
+        if delay.is_some_and(|d| d > i64::from(u32::MAX)) {
+            return Err(USimpleError::new(1, "too large delay value"));
+        }
+        let count = matches
+            .get_one::<String>("count")
+            .map(|c| parse_number(c))
+            .transpose()?;
+
         if matches.get_flag("slabs") {
             return print_slabs(one_header, term_height);
         }
@@ -58,13 +73,15 @@ pub fn uumain(args: impl uucore::Args) -> UResult<()> {
             }
         }
 
-        let delay = matches.get_one::<u64>("delay");
-        let count = matches.get_one::<u64>("count");
-        let mut count = count.copied().map(|c| if c == 0 { 1 } else { c });
-        let delay = delay.copied().unwrap_or_else(|| {
-            count.get_or_insert(1);
-            1
-        });
+        // a negative count runs forever, like in procps-ng
+        let mut count = count.and_then(|c| u64::try_from(c).ok()).map(|c| c.max(1));
+        let delay = delay.map_or_else(
+            || {
+                count.get_or_insert(1);
+                1
+            },
+            |d| d as u64,
+        );
 
         let pickers = get_pickers(&matches);
         let mut proc_data = ProcData::new();
@@ -284,6 +301,26 @@ fn print_data(
     println!("{}", data.join(" "));
 }
 
+/// Parse a delay or count like procps-ng does (strtol): blanks and a sign are
+/// accepted before the digits.
+#[cfg(target_os = "linux")]
+fn parse_number(arg: &str) -> UResult<i64> {
+    let trimmed = arg.trim_start_matches(|c| matches!(c, ' ' | '\t'..='\r'));
+    let unsigned = trimmed.strip_prefix(['+', '-']).unwrap_or(trimmed);
+    if unsigned.is_empty() || !unsigned.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(USimpleError::new(
+            1,
+            format!("failed to parse argument: '{arg}'"),
+        ));
+    }
+    trimmed.parse::<i64>().map_err(|_| {
+        USimpleError::new(
+            1,
+            format!("failed to parse argument: '{arg}': Numerical result out of range"),
+        )
+    })
+}
+
 #[allow(clippy::cognitive_complexity)]
 pub fn uu_app() -> Command {
     Command::new(uucore::util_name())
@@ -293,25 +330,21 @@ pub fn uu_app() -> Command {
         .infer_long_args(true)
         .args([
             arg!(<delay> "The delay between updates in seconds")
-                .required(false)
-                .value_parser(value_parser!(u64).range(1..)),
-            arg!(<count> "Number of updates")
-                .required(false)
-                .value_parser(value_parser!(u64)),
+                .required(false),
+            arg!(<count> "Number of updates").required(false),
             arg!(-a --active "Display active and inactive memory"),
-            arg!(-f --forks "switch displays the number of forks since boot")
-                .conflicts_with_all(["slabs", "stats", "disk", "disk-sum", "partition"]),
+            arg!(-f --forks "switch displays the number of forks since boot"),
             arg!(-m --slabs "Display slabinfo")
-                .conflicts_with_all(["forks", "stats", "disk", "disk-sum", "partition"]),
+                .conflicts_with_all(["stats", "disk", "disk-sum", "partition"]),
             arg!(-n --"one-header" "Display the header only once rather than periodically"),
             arg!(-s --stats "Displays a table of various event counters and memory statistics")
-                .conflicts_with_all(["forks", "slabs", "disk", "disk-sum", "partition"]),
+                .conflicts_with_all(["slabs", "disk", "disk-sum", "partition"]),
             arg!(-d --disk "Report disk statistics")
-                .conflicts_with_all(["forks", "slabs", "stats", "disk-sum", "partition"]),
+                .conflicts_with_all(["slabs", "stats", "disk-sum", "partition"]),
             arg!(-D --"disk-sum" "Report some summary statistics about disk activity")
-                .conflicts_with_all(["forks", "slabs", "stats", "disk", "partition"]),
+                .conflicts_with_all(["slabs", "stats", "disk", "partition"]),
             arg!(-p --partition <device> "Detailed statistics about partition")
-                .conflicts_with_all(["forks", "slabs", "stats", "disk", "disk-sum"]),
+                .conflicts_with_all(["slabs", "stats", "disk", "disk-sum"]),
             arg!(-S --unit <character> "Switches outputs between 1000 (k), 1024 (K), 1000000 (m), or 1048576 (M) bytes"),
             arg!(-t --timestamp "Append timestamp to each line"),
             arg!(-w --wide "Wide output mode"),
