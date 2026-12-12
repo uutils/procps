@@ -41,7 +41,7 @@ fn test_too_many_patterns() {
 #[cfg(unix)]
 #[test]
 fn test_invalid_arg() {
-    new_ucmd!().arg("--definitely-invalid").fails().code_is(1);
+    new_ucmd!().arg("--definitely-invalid").fails().code_is(2);
 }
 
 #[cfg(target_os = "linux")]
@@ -74,5 +74,5 @@ fn test_too_long_pattern() {
 #[test]
 #[cfg(target_os = "linux")]
 fn test_invalid_queue() {
-    new_ucmd!().args(&["-q"]).fails().code_is(1);
+    new_ucmd!().args(&["-q"]).fails().code_is(2);
 }
