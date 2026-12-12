@@ -9,7 +9,7 @@ use std::{
     fmt::{self, Display, Formatter},
     sync::OnceLock,
 };
-use sysinfo::{System, Users};
+use sysinfo::{System, Uid, Users};
 use uu_pgrep::process::Teletype;
 
 pub(crate) fn process_snapshot() -> &'static sysinfo::System {
@@ -29,7 +29,7 @@ pub enum SelectedTarget {
     Command(String),
     Pid(u32),
     Tty(Teletype),
-    User(String),
+    User(Uid),
 }
 
 #[allow(unused)]
@@ -72,12 +72,7 @@ impl SelectedTarget {
         Vec::new()
     }
 
-    fn from_user(user: &str) -> Vec<u32> {
-        let Some(uid) = users().iter().find(|it| it.name() == user) else {
-            return Vec::new();
-        };
-        let uid = uid.id();
-
+    fn from_user(uid: &Uid) -> Vec<u32> {
         process_snapshot()
             .processes()
             .iter()

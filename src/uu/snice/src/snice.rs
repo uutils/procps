@@ -101,8 +101,9 @@ pub fn uumain(args: impl uucore::Args) -> UResult<()> {
         let pids = collect_pids(&targets);
         let results = perform_action(&pids, &priority, take_action, settings.interactive);
 
+        // Criteria that match no process are not an error, as in procps-ng.
         if results.iter().all(|it| it.is_none()) || results.is_empty() {
-            return Err(USimpleError::new(1, "no process selection criteria"));
+            return Ok(());
         }
 
         let error_only = settings.warnings || !settings.verbose;
@@ -114,6 +115,8 @@ pub fn uumain(args: impl uucore::Args) -> UResult<()> {
         } else if !take_action {
             pids.iter().for_each(|pid| println!("{pid}"));
         }
+    } else {
+        return Err(USimpleError::new(1, "no process selection criteria"));
     }
 
     Ok(())
