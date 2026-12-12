@@ -18,15 +18,31 @@ pub fn uumain(args: impl uucore::Args) -> UResult<()> {
     for pid_str in pids {
         // A pid can also be given as /proc/PID, like in procps-ng.
         let number = pid_str.strip_prefix("/proc/").unwrap_or(pid_str);
-        let pid = match number.parse::<usize>() {
+        // Like strtol(): optional leading blanks and sign, then digits only.
+        let trimmed = number.trim_start_matches(|c| matches!(c, ' ' | '\t'..='\r'));
+        let digits = trimmed.strip_prefix('+').unwrap_or(trimmed);
+        match digits.parse::<i64>() {
             // PIDs start at 1, hence 0 is invalid
-            Ok(0) | Err(_) => {
+            Ok(1..) if digits.bytes().all(|b| b.is_ascii_digit()) => {}
+            _ => {
                 return Err(USimpleError::new(
                     1,
                     format!("invalid process id: {pid_str}"),
                 ))
             }
-            Ok(pid) => Pid::from(pid),
+        }
+        // procps-ng reads /proc/<arg>/cwd literally, so only the canonical
+        // spelling of an existing pid (no sign, blanks or leading zeros) can
+        // match.
+        let pid = match number.parse::<u32>() {
+            Ok(pid) if pid <= i32::MAX as u32 && pid.to_string() == number => {
+                Pid::from(pid as usize)
+            }
+            _ => {
+                set_exit_code(1);
+                eprintln!("{pid_str}: No such process");
+                continue;
+            }
         };
 
         // Read only this process, and only its working directory.
