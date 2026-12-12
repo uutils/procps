@@ -58,6 +58,28 @@ fn test_valid_interval() {
 }
 
 #[test]
+fn test_negative_interval_is_accepted() {
+    let args = vec!["-n", "-1", TRUE_CMD];
+    let mut p = new_ucmd!().args(&args).run_no_wait();
+    p.make_assertion_with_delay(500).is_alive();
+    p.kill()
+        .make_assertion()
+        .with_all_output()
+        .no_stderr()
+        .no_stdout();
+}
+
+#[test]
+fn test_invalid_negative_interval() {
+    for interval in ["-x", "--1", "-+1"] {
+        new_ucmd!()
+            .args(&["-n", interval, TRUE_CMD])
+            .fails()
+            .stderr_contains("Invalid argument");
+    }
+}
+
+#[test]
 fn test_valid_interval_comma() {
     let args = vec!["-n", "1,5", TRUE_CMD];
     let mut p = new_ucmd!().args(&args).run_no_wait();
