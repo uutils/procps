@@ -6,6 +6,7 @@
 use clap::{crate_version, Arg, Command};
 #[cfg(unix)]
 use nix::{sys::signal, sys::signal::Signal, unistd::Pid};
+use std::ffi::OsString;
 use uu_snice::{
     collect_pids, construct_verbose_result, print_signals, process_matcher, ActionResult,
 };
@@ -15,6 +16,10 @@ use uucore::signals::signal_by_name_or_value;
 
 #[uucore::main]
 pub fn uumain(args: impl uucore::Args) -> UResult<()> {
+    #[allow(unused_mut)]
+    let mut args: Vec<OsString> = args.collect();
+    #[cfg(unix)]
+    let hyphenated_signal = take_hyphenated_signal(&mut args);
     let matches = uu_app().try_get_matches_from(args)?;
     let settings = process_matcher::Settings::try_new(&matches)?;
 
@@ -30,17 +35,21 @@ pub fn uumain(args: impl uucore::Args) -> UResult<()> {
         let pids = collect_pids(&targets);
 
         #[cfg(unix)]
-        let signal_str = matches.get_one::<String>("signal").cloned();
+        let signal_str = hyphenated_signal.or_else(|| matches.get_one::<String>("signal").cloned());
 
+        // `None` is signal 0: only check that the processes can be signalled
         #[cfg(unix)]
-        let signal = if let Some(sig) = signal_str {
-            (signal_by_name_or_value(sig.strip_prefix('-').unwrap()).unwrap() as i32).try_into()?
-        } else {
-            Signal::SIGTERM
+        let signal = match signal_str {
+            Some(sig) => match signal_by_name_or_value(&sig) {
+                Some(0) => None,
+                Some(value) => Some(Signal::try_from(value as i32)?),
+                None => return Err(USimpleError::new(1, format!("unknown signal name {sig}"))),
+            },
+            None => Some(Signal::SIGTERM),
         };
 
         #[cfg(unix)]
-        let results = perform_action(&pids, &signal, take_action, settings.interactive);
+        let results = perform_action(&pids, signal, take_action, settings.interactive);
         #[cfg(not(unix))]
         let results: Vec<Option<ActionResult>> = Vec::new();
 
@@ -62,14 +71,35 @@ pub fn uumain(args: impl uucore::Args) -> UResult<()> {
     Ok(())
 }
 
+/// Removes a signal written like an option (`-9`, `-KILL`, `-SIGKILL`) from the
+/// arguments and returns it without its hyphen.
+#[cfg(unix)]
+fn take_hyphenated_signal(args: &mut Vec<OsString>) -> Option<String> {
+    let pos = args.iter().skip(1).position(|arg| {
+        arg.to_str()
+            .and_then(|arg| arg.strip_prefix('-'))
+            .is_some_and(|name| {
+                !name.starts_with('-')
+                    && !name.is_empty()
+                    && (name.bytes().all(|b| b.is_ascii_digit())
+                        || (name.bytes().all(|b| b.is_ascii_alphanumeric())
+                            && signal_by_name_or_value(name).is_some()))
+            })
+    })? + 1;
+    args.remove(pos)
+        .into_string()
+        .ok()
+        .map(|arg| arg[1..].to_owned())
+}
+
 #[cfg(unix)]
 fn perform_action(
     pids: &[u32],
-    signal: &Signal,
+    signal: Option<Signal>,
     take_action: bool,
     ask: bool,
 ) -> Vec<Option<ActionResult>> {
-    let sig = if take_action { Some(*signal) } else { None };
+    let sig = if take_action { signal } else { None };
     pids.iter()
         .map(|pid| {
             if !ask || uu_snice::ask_user(*pid) {
