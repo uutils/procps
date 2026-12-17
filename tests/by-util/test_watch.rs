@@ -154,3 +154,63 @@ fn test_flags_take_no_value() {
             .no_stdout();
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn test_failing_command_keeps_running_without_errexit() {
+    let mut p = new_ucmd!().args(&["-n", "0.1", "exit 3"]).run_no_wait();
+    p.make_assertion_with_delay(500).is_alive();
+    p.kill()
+        .make_assertion()
+        .with_all_output()
+        .no_stdout()
+        .no_stderr();
+}
+
+#[cfg(unix)]
+#[test]
+fn test_errexit_stops_with_status_8() {
+    for flag in ["-e", "--errexit"] {
+        new_ucmd!()
+            .args(&[flag, "exit 3"])
+            .fails()
+            .code_is(8)
+            .stderr_is("watch: command exit with a non-zero status\n");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn test_chgexit_stops_when_the_output_changes() {
+    // The shell prints a new number each time, so the second run differs.
+    new_ucmd!()
+        .args(&["-g", "-n", "0.1", "date +%N"])
+        .succeeds()
+        .stdout_matches(&regex::Regex::new(r"^\d+\n\d+\n$").unwrap());
+}
+
+#[cfg(unix)]
+#[test]
+fn test_equexit_stops_after_unchanged_cycles() {
+    new_ucmd!()
+        .args(&["-q", "2", "-n", "0.1", "echo same"])
+        .succeeds()
+        .stdout_is("same\nsame\nsame\n");
+    new_ucmd!()
+        .args(&["-q", "1", "-n", "0.1", "echo same"])
+        .succeeds()
+        .stdout_is("same\nsame\n");
+    new_ucmd!()
+        .args(&["-q", "0", "-n", "0.1", "echo same"])
+        .succeeds()
+        .stdout_is("same\n");
+}
+
+#[test]
+fn test_invalid_equexit() {
+    new_ucmd!()
+        .args(&["-q", "x", TRUE_CMD])
+        .fails()
+        .code_is(1)
+        .stderr_is("watch: failed to parse argument: 'x': Invalid argument\n");
+}
