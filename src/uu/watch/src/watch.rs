@@ -13,6 +13,16 @@ use std::time::Duration;
 use uucore::error::UResult;
 
 fn parse_interval(input: &str) -> Result<Duration, ParseIntError> {
+    // A negative interval is accepted and raised to the minimum, like procps-ng.
+    // Only one sign is allowed: "--1" and "-+1" are rejected.
+    if let Some(rest) = input
+        .strip_prefix('-')
+        .filter(|rest| !rest.starts_with(['-', '+']))
+    {
+        parse_interval(rest)?;
+        return Ok(Duration::from_millis(100));
+    }
+
     // Find index where to split string into seconds and nanos
     let Some(index) = input.find([',', '.']) else {
         let seconds: u64 = input.parse()?;
@@ -138,6 +148,7 @@ pub fn uu_app() -> Command {
             Arg::new("interval")
                 .short('n')
                 .long("interval")
+                .allow_hyphen_values(true)
                 .help("Seconds to wait between updates")
                 .default_value("2")
                 .env("WATCH_INTERVAL")
