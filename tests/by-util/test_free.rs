@@ -124,7 +124,7 @@ fn test_count_zero() {
         .arg("--count=0")
         .fails()
         .code_is(1)
-        .stderr_only("free: count argument must be greater than 0\n");
+        .stderr_only("free: failed to parse count argument: '0': Numerical result out of range\n");
 }
 
 #[test]
@@ -160,7 +160,7 @@ fn test_seconds_zero() {
             .arg("0")
             .fails()
             .code_is(1)
-            .stderr_only("free: seconds argument must be greater than 0\n");
+            .stderr_only("free: seconds argument `0' is not positive number\n");
     }
 }
 
@@ -231,5 +231,65 @@ fn assert_default_format(s: &str) {
     let mut lines = s.lines();
     for pattern in patterns {
         assert!(pattern.is_match(lines.next().unwrap()));
+    }
+}
+
+#[test]
+fn test_seconds_rejects_exponent_inf_and_nan() {
+    for value in ["1e1", "inf", "nan", "abc"] {
+        new_ucmd!()
+            .args(&["-s", value, "-c", "1"])
+            .fails()
+            .code_is(1)
+            .stderr_only(format!(
+                "free: seconds argument failed: '{value}': Invalid argument\n"
+            ));
+    }
+}
+
+#[test]
+fn test_count_not_a_number() {
+    new_ucmd!()
+        .args(&["-c", "abc"])
+        .fails()
+        .code_is(1)
+        .stderr_only("free: failed to parse count argument: 'abc'\n");
+}
+
+#[test]
+fn test_seconds_negative_or_below_one_microsecond() {
+    for value in ["-1", "-0", " -1", "+", "0.0000001"] {
+        new_ucmd!()
+            .args(&["-s", value, "-c", "1"])
+            .fails()
+            .code_is(1)
+            .stderr_only(format!(
+                "free: seconds argument `{value}' is not positive number\n"
+            ));
+    }
+    new_ucmd!()
+        .args(&["-s", "--1", "-c", "1"])
+        .fails()
+        .code_is(1)
+        .stderr_only("free: seconds argument failed: '--1': Invalid argument\n");
+}
+
+#[test]
+fn test_count_out_of_range() {
+    for value in ["-1", "+0", " -1", "18446744073709551616"] {
+        new_ucmd!()
+            .args(&["-c", value])
+            .fails()
+            .code_is(1)
+            .stderr_only(format!(
+                "free: failed to parse count argument: '{value}': Numerical result out of range\n"
+            ));
+    }
+}
+
+#[test]
+fn test_count_leading_space_and_sign() {
+    for value in [" 1", "+1", " +1"] {
+        new_ucmd!().args(&["-c", value]).succeeds();
     }
 }
