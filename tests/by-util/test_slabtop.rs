@@ -68,7 +68,8 @@ fn test_once_as_root() {
             result
                 .success()
                 .stdout_contains("Active / Total Objects")
-                .stdout_contains("OBJS");
+                .stdout_contains("OBJS")
+                .stdout_does_not_contain("SlabInfo");
         } else {
             print!("Test skipped; requires root user");
         }
