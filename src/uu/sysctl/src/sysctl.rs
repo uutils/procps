@@ -17,16 +17,22 @@ mod linux {
 
     const PROC_SYS_ROOT: &str = "/proc/sys";
 
-    pub fn get_all_sysctl_variables() -> Vec<String> {
-        get_sysctl_variables(Path::new(PROC_SYS_ROOT))
+    /// Like procps-ng, listings leave out these variables, which have a `_ms`
+    /// replacement, unless --deprecated is given.
+    const DEPRECATED: [&str; 2] = ["base_reachable_time", "retrans_time"];
+
+    pub fn get_all_sysctl_variables(deprecated: bool) -> Vec<String> {
+        get_sysctl_variables(Path::new(PROC_SYS_ROOT), deprecated)
     }
 
-    fn get_sysctl_variables(root: &Path) -> Vec<String> {
+    fn get_sysctl_variables(root: &Path, deprecated: bool) -> Vec<String> {
         let mut ret = vec![];
         for entry in WalkDir::new(root) {
             match entry {
                 Ok(e) => {
-                    if e.file_type().is_file() {
+                    if e.file_type().is_file()
+                        && (deprecated || !DEPRECATED.iter().any(|name| e.file_name() == *name))
+                    {
                         if let Some(s) = e
                             .path()
                             .strip_prefix(PROC_SYS_ROOT)
@@ -46,14 +52,14 @@ mod linux {
     }
 
     /// Returns the variables under `var` when it names a directory, like `kernel.random`.
-    pub fn directory_variables(var: &str) -> Option<Vec<String>> {
+    pub fn directory_variables(var: &str, deprecated: bool) -> Option<Vec<String>> {
         let path = variable_path(var);
         // Operands like /proc/sys/kernel arrive here as ".proc.sys.kernel", which procps-ng
         // fails on.
         if var.starts_with('.') || !path.is_dir() {
             return None;
         }
-        Some(get_sysctl_variables(&path))
+        Some(get_sysctl_variables(&path, deprecated))
     }
 
     /// Swaps '.' and '/', which turns a name into its path under /proc/sys and back. A '.'
@@ -162,9 +168,10 @@ pub fn uumain(args: impl uucore::Args) -> UResult<()> {
     let matches = uu_app().try_get_matches_from(args)?;
     let names = matches.get_flag("names");
     let write = matches.get_flag("write");
+    let deprecated = matches.get_flag("deprecated");
 
     let vars = if matches.get_flag("all") {
-        get_all_sysctl_variables()
+        get_all_sysctl_variables(deprecated)
     } else if let Some(vars) = matches.get_many::<String>("variables") {
         if names && matches.get_flag("quiet") {
             return Err(usage_error("options -N and -q cannot coexist"));
@@ -189,7 +196,9 @@ pub fn uumain(args: impl uucore::Args) -> UResult<()> {
                 continue;
             }
             if !var_or_assignment.is_empty() {
-                if let Some(dir_vars) = directory_variables(&normalize_var(&var_or_assignment)) {
+                if let Some(dir_vars) =
+                    directory_variables(&normalize_var(&var_or_assignment), deprecated)
+                {
                     for var in dir_vars {
                         if names {
                             println!("{}", normalize_var(&var));
@@ -253,6 +262,12 @@ pub fn uu_app() -> Command {
                 .long("all")
                 .action(ArgAction::SetTrue)
                 .help("Display all variables"),
+        )
+        .arg(
+            Arg::new("deprecated")
+                .long("deprecated")
+                .action(ArgAction::SetTrue)
+                .help("Include deprecated parameters in listings"),
         )
         .arg(
             Arg::new("names")
