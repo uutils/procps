@@ -5,14 +5,22 @@
 
 use clap::{arg, crate_version, Command};
 use uu_pgrep::process_matcher;
-use uucore::error::UResult;
+use uucore::error::{ExitCode, UResult};
 use wait::wait;
 
 mod wait;
 
 #[uucore::main]
 pub fn uumain(args: impl uucore::Args) -> UResult<()> {
-    let matches = uu_app().try_get_matches_from(args)?;
+    let matches = match uu_app().try_get_matches_from(args) {
+        Ok(matches) => matches,
+        Err(err) if err.exit_code() == 0 => return Err(err.into()),
+        Err(err) => {
+            // procps-ng exits with 2 on a usage error
+            err.print()?;
+            return Err(ExitCode::new(2));
+        }
+    };
 
     let settings = process_matcher::get_match_settings(&matches)?;
     let mut proc_infos = process_matcher::find_matching_pids(&settings)?;
