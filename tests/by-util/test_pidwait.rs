@@ -44,3 +44,20 @@ fn test_too_many_patterns() {
         .no_stdout()
         .stderr_contains("only one pattern can be provided");
 }
+
+// -L only has meaning for the pidfile given with -F, which is checked
+// before any matching criteria.
+#[cfg(unix)]
+#[test]
+fn test_logpidfile_without_pidfile() {
+    for args in [&["-L"][..], &["-L", "zzz"], &["--logpidfile", "zzz"]] {
+        new_ucmd!()
+            .args(args)
+            .fails()
+            .code_is(2)
+            .no_stdout()
+            .stderr_is(
+            "pidwait: -L without -F makes no sense\nTry `pidwait --help' for more information.\n",
+        );
+    }
+}
