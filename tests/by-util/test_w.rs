@@ -95,3 +95,16 @@ fn test_output_format() {
         assert!(!line_vec[3].is_empty() && !line_vec[4].is_empty());
     }
 }
+
+#[test]
+fn test_user_operand() {
+    // A user without any session still gets the header, and no row.
+    new_ucmd!()
+        .arg("no_such_user_logged_in")
+        .succeeds()
+        .stdout_contains("USER");
+    new_ucmd!()
+        .args(&["-h", "no_such_user_logged_in"])
+        .succeeds()
+        .no_stdout();
+}

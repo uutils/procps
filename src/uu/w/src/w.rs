@@ -271,6 +271,14 @@ fn fetch_user_info() -> Result<Vec<UserInfo>, std::io::Error> {
     Ok(Vec::new())
 }
 
+/// Keeps the sessions of `wanted`, or all of them when there is none.
+fn only_user(user_info: Vec<UserInfo>, wanted: Option<&str>) -> Vec<UserInfo> {
+    user_info
+        .into_iter()
+        .filter(|info| wanted.is_none_or(|name| info.user == name))
+        .collect()
+}
+
 fn truncate_username(user: &str) -> String {
     user.chars().take(8).collect::<String>()
 }
@@ -297,7 +305,8 @@ pub fn uumain(args: impl uucore::Args) -> UResult<()> {
                     );
                 }
             }
-            for user in user_info {
+            let wanted = matches.get_one::<String>("user");
+            for user in only_user(user_info, wanted.map(String::as_str)) {
                 if short {
                     println!(
                         "{:<9}{:<9}{:<7}{:<}",
@@ -392,6 +401,11 @@ pub fn uu_app() -> Command {
                 .action(ArgAction::SetTrue),
         )
         .arg(
+            Arg::new("user")
+                .value_name("user")
+                .help("show only the sessions of this user"),
+        )
+        .arg(
             Arg::new("pids")
                 .short('p')
                 .long("pids")
@@ -405,10 +419,45 @@ pub fn uu_app() -> Command {
 mod tests {
     use crate::{
         fetch_cmdline, fetch_pcpu_time, fetch_terminal_number, format_time, format_time_elapsed,
-        format_uptime_procps, get_clock_tick,
+        format_uptime_procps, get_clock_tick, only_user, UserInfo,
     };
     use jiff::{SignedDuration, ZonedDateTime};
     use std::{fs, path::Path, process, time::Duration};
+
+    fn session(user: &str, terminal: &str) -> UserInfo {
+        UserInfo {
+            user: user.to_string(),
+            terminal: terminal.to_string(),
+            login_time: String::new(),
+            idle_time: Duration::ZERO,
+            jcpu: String::new(),
+            pcpu: String::new(),
+            command: String::new(),
+        }
+    }
+
+    #[test]
+    fn test_only_user() {
+        let sessions = || {
+            vec![
+                session("alice", "pts/0"),
+                session("bob", "pts/1"),
+                session("alice", "pts/2"),
+            ]
+        };
+
+        let terminals = |wanted| {
+            only_user(sessions(), wanted)
+                .into_iter()
+                .map(|info| info.terminal)
+                .collect::<Vec<_>>()
+        };
+
+        assert_eq!(terminals(None), ["pts/0", "pts/1", "pts/2"]);
+        assert_eq!(terminals(Some("alice")), ["pts/0", "pts/2"]);
+        assert_eq!(terminals(Some("bob")), ["pts/1"]);
+        assert!(terminals(Some("carol")).is_empty());
+    }
 
     #[test]
     fn test_format_time() {
