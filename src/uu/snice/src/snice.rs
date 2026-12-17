@@ -120,7 +120,10 @@ pub fn uumain(args: impl uucore::Args) -> UResult<()> {
 }
 
 pub fn ask_user(pid: u32) -> bool {
-    let process = process_snapshot().process(Pid::from_u32(pid)).unwrap();
+    // A process that is gone is not asked about, as in procps-ng.
+    let Some(process) = process_snapshot().process(Pid::from_u32(pid)) else {
+        return false;
+    };
 
     let tty = ProcessInformation::from_pid(pid as usize)
         .map(|mut v| v.tty().to_string())
