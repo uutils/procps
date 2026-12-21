@@ -570,6 +570,14 @@ impl ProcessInformation {
         self.get_numeric_stat_field(5)
     }
 
+    pub fn tty_nr(&mut self) -> Result<u64, io::Error> {
+        self.get_numeric_stat_field(6)
+    }
+
+    pub fn tpgid(&mut self) -> Result<u64, io::Error> {
+        self.get_numeric_stat_field(7)
+    }
+
     fn get_uid_or_gid_field(&mut self, field: &str, index: usize) -> Result<u32, io::Error> {
         self.status()
             .get(field)
@@ -966,6 +974,16 @@ unknown              /dev/tty        4 1-63 console"#;
                 .map(|pid| pid.as_raw_nonzero().get() as u64)
                 .unwrap_or(0)
         );
+    }
+
+    #[test]
+    fn test_tty_nr_tpgid() {
+        let mut pid_entry = ProcessInformation {
+            inner_stat: "83875 (sleep (2) .sh) S 75750 83875 75750 34824 83875 4194304 173 0 0 0 0 0 0 0 20 0 1 0 18366278".into(),
+            ..Default::default()
+        };
+        assert_eq!(pid_entry.tty_nr().unwrap(), 34824);
+        assert_eq!(pid_entry.tpgid().unwrap(), 83875);
     }
 
     #[test]

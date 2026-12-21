@@ -30,29 +30,32 @@ struct UserInfo {
 }
 
 #[cfg(target_os = "linux")]
-fn fetch_terminal_jcpu() -> Result<HashMap<u64, f64>, std::io::Error> {
-    // Iterate over all pid folders in /proc and build a HashMap with their terminals and cpu usage.
-    let pid_dirs = fs::read_dir("/proc")?
-        .filter_map(Result::ok)
-        .filter(|entry| entry.path().is_dir())
-        .filter_map(|entry| {
-            entry
-                .path()
-                .file_name()
-                .and_then(|s| s.to_os_string().into_string().ok())
-        })
-        // Check to see if directory is an integer (pid)
-        .filter_map(|pid_dir_str| pid_dir_str.parse::<i32>().ok());
-    let mut pid_hashmap = HashMap::new();
-    for pid in pid_dirs {
-        // Fetch terminal number for current pid
-        let terminal_number = fetch_terminal_number(pid)?;
-        // Get current total CPU time for current pid
-        let pcpu_time = fetch_pcpu_time(pid)?;
-        // Update HashMap with found terminal number and add pcpu time for current pid
-        *pid_hashmap.entry(terminal_number).or_insert(0.0) += pcpu_time;
+struct TtyProcess {
+    pid: i32,
+    tty_nr: u64,
+    pgrp: u64,
+    start_time: u64,
+    tpgid: u64,
+}
+
+#[cfg(target_os = "linux")]
+fn walk_tty_processes() -> (Vec<TtyProcess>, HashMap<u64, f64>) {
+    let mut procs = Vec::new();
+    let mut terminal_jcpu = HashMap::new();
+    for mut p in walk_process() {
+        let tty_nr = p.tty_nr().unwrap_or_default();
+        *terminal_jcpu.entry(tty_nr).or_insert(0.0) += stat_cpu_time(p.stat());
+        if let (Ok(pgrp), Ok(start_time), Ok(tpgid)) = (p.pgid(), p.start_time(), p.tpgid()) {
+            procs.push(TtyProcess {
+                pid: p.pid as i32,
+                tty_nr,
+                pgrp,
+                start_time,
+                tpgid,
+            });
+        }
     }
-    Ok(pid_hashmap)
+    (procs, terminal_jcpu)
 }
 
 #[cfg(target_os = "linux")]
@@ -76,11 +79,22 @@ fn fetch_pcpu_time(pid: i32) -> Result<f64, std::io::Error> {
     // positions 13 and 14 (0-based), respectively.
     let f = fs::read_to_string(stat_path)?;
     let stat: Vec<&str> = f.split_whitespace().collect();
+    Ok(stat_cpu_time(&stat))
+}
+
+#[cfg(target_os = "linux")]
+fn stat_cpu_time(stat: &[impl AsRef<str>]) -> f64 {
     // Parse utime and stime to f64
-    let utime: f64 = stat[13].parse().unwrap_or_default();
-    let stime: f64 = stat[14].parse().unwrap_or_default();
+    let utime: f64 = stat
+        .get(13)
+        .and_then(|s| s.as_ref().parse().ok())
+        .unwrap_or_default();
+    let stime: f64 = stat
+        .get(14)
+        .and_then(|s| s.as_ref().parse().ok())
+        .unwrap_or_default();
     // Divide by clock tick to get actual time
-    Ok((utime + stime) / get_clock_tick() as f64)
+    (utime + stime) / get_clock_tick() as f64
 }
 
 #[cfg(target_os = "linux")]
@@ -142,42 +156,28 @@ fn fetch_cmdline(pid: i32) -> Result<String, std::io::Error> {
 }
 
 #[cfg(target_os = "linux")]
-fn pick_foreground(procs: &[(i32, u64, u64, u64, u64)], tty_nr: u64, login_pid: i32) -> i32 {
+fn pick_foreground(procs: &[TtyProcess], tty_nr: u64, login_pid: i32) -> i32 {
     procs
         .iter()
-        .find(|&&(_, tty, ..)| tty != 0 && tty == tty_nr)
-        .and_then(|&(.., tpgid)| {
+        .find(|p| p.tty_nr != 0 && p.tty_nr == tty_nr)
+        .and_then(|leader| {
             procs
                 .iter()
-                .filter(|&&(_, tty, pgrp, ..)| tty == tty_nr && pgrp == tpgid)
-                .max_by_key(|&&(pid, _, _, start_time, _)| (start_time, pid))
+                .filter(|p| p.tty_nr == tty_nr && p.pgrp == leader.tpgid)
+                .max_by_key(|p| (p.start_time, p.pid))
         })
-        .map_or(login_pid, |&(pid, ..)| pid)
+        .map_or(login_pid, |p| p.pid)
 }
 
 #[cfg(target_os = "linux")]
-fn fetch_foreground_pid(procs: &[(i32, u64, u64, u64, u64)], tty: &str, login_pid: i32) -> i32 {
+fn fetch_foreground_pid(procs: &[TtyProcess], tty: &str, login_pid: i32) -> i32 {
     fs::metadata(Path::new("/dev").join(tty))
         .map_or(login_pid, |m| pick_foreground(procs, m.rdev(), login_pid))
 }
 
 #[cfg(target_os = "linux")]
 fn fetch_user_info() -> Result<Vec<UserInfo>, std::io::Error> {
-    let terminal_jcpu_hm = fetch_terminal_jcpu()?;
-    let procs: Vec<_> = walk_process()
-        .filter_map(|mut p| {
-            let stat = p.stat();
-            let tty_nr = stat.get(6)?.parse().ok()?;
-            let tpgid = stat.get(7)?.parse().ok()?;
-            Some((
-                p.pid as i32,
-                tty_nr,
-                p.pgid().ok()?,
-                p.start_time().ok()?,
-                tpgid,
-            ))
-        })
-        .collect();
+    let (procs, terminal_jcpu_hm) = walk_tty_processes();
 
     let mut user_info_list = Vec::new();
     for entry in Utmpx::iter_all_records() {
@@ -442,7 +442,7 @@ pub fn uu_app() -> Command {
 mod tests {
     use crate::{
         fetch_cmdline, fetch_pcpu_time, fetch_terminal_number, format_time, format_time_elapsed,
-        format_uptime_procps, get_clock_tick, pick_foreground,
+        format_uptime_procps, get_clock_tick, pick_foreground, TtyProcess,
     };
     use jiff::{SignedDuration, ZonedDateTime};
     use std::{fs, path::Path, process, time::Duration};
@@ -511,14 +511,24 @@ mod tests {
         );
     }
 
+    fn tty_process(pid: i32, tty_nr: u64, pgrp: u64, start_time: u64, tpgid: u64) -> TtyProcess {
+        TtyProcess {
+            pid,
+            tty_nr,
+            pgrp,
+            start_time,
+            tpgid,
+        }
+    }
+
     #[test]
     fn test_pick_foreground() {
         let procs = [
-            (100, 34816, 100, 10, 200),
-            (200, 34816, 200, 20, 200),
-            (201, 34816, 200, 30, 200),
-            (301, 34817, 300, 40, 300),
-            (300, 34817, 300, 40, 300),
+            tty_process(100, 34816, 100, 10, 200),
+            tty_process(200, 34816, 200, 20, 200),
+            tty_process(201, 34816, 200, 30, 200),
+            tty_process(301, 34817, 300, 40, 300),
+            tty_process(300, 34817, 300, 40, 300),
         ];
         assert_eq!(pick_foreground(&procs, 34816, 100), 201);
         assert_eq!(pick_foreground(&procs, 34817, 300), 301);
@@ -527,16 +537,19 @@ mod tests {
     #[test]
     fn test_pick_foreground_login_without_tty() {
         let procs = [
-            (50, 0, 50, 5, 0),
-            (100, 34816, 100, 10, 200),
-            (200, 34816, 200, 20, 200),
+            tty_process(50, 0, 50, 5, 0),
+            tty_process(100, 34816, 100, 10, 200),
+            tty_process(200, 34816, 200, 20, 200),
         ];
         assert_eq!(pick_foreground(&procs, 34816, 50), 200);
     }
 
     #[test]
     fn test_pick_foreground_fallback() {
-        let procs = [(50, 0, 50, 5, 0), (100, 34816, 100, 10, 100)];
+        let procs = [
+            tty_process(50, 0, 50, 5, 0),
+            tty_process(100, 34816, 100, 10, 100),
+        ];
         assert_eq!(pick_foreground(&procs, 34817, 50), 50);
         assert_eq!(pick_foreground(&procs, 0, 50), 50);
         assert_eq!(pick_foreground(&[], 34816, 50), 50);
