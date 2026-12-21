@@ -8,8 +8,10 @@ use clap::{Arg, ArgAction, Command};
 #[cfg(target_os = "linux")]
 use jiff::ZonedDateTime;
 #[cfg(target_os = "linux")]
-use std::{collections::HashMap, fs, path::Path, time::SystemTime};
+use std::{collections::HashMap, fs, os::unix::fs::MetadataExt, path::Path, time::SystemTime};
 use std::{process, time::Duration};
+#[cfg(target_os = "linux")]
+use uu_pgrep::process::walk_process;
 use uucore::error::UResult;
 #[cfg(target_os = "linux")]
 use uucore::libc::{sysconf, _SC_CLK_TCK};
@@ -140,8 +142,42 @@ fn fetch_cmdline(pid: i32) -> Result<String, std::io::Error> {
 }
 
 #[cfg(target_os = "linux")]
+fn pick_foreground(procs: &[(i32, u64, u64, u64, u64)], tty_nr: u64, login_pid: i32) -> i32 {
+    procs
+        .iter()
+        .find(|&&(_, tty, ..)| tty != 0 && tty == tty_nr)
+        .and_then(|&(.., tpgid)| {
+            procs
+                .iter()
+                .filter(|&&(_, tty, pgrp, ..)| tty == tty_nr && pgrp == tpgid)
+                .max_by_key(|&&(pid, _, _, start_time, _)| (start_time, pid))
+        })
+        .map_or(login_pid, |&(pid, ..)| pid)
+}
+
+#[cfg(target_os = "linux")]
+fn fetch_foreground_pid(procs: &[(i32, u64, u64, u64, u64)], tty: &str, login_pid: i32) -> i32 {
+    fs::metadata(Path::new("/dev").join(tty))
+        .map_or(login_pid, |m| pick_foreground(procs, m.rdev(), login_pid))
+}
+
+#[cfg(target_os = "linux")]
 fn fetch_user_info() -> Result<Vec<UserInfo>, std::io::Error> {
     let terminal_jcpu_hm = fetch_terminal_jcpu()?;
+    let procs: Vec<_> = walk_process()
+        .filter_map(|mut p| {
+            let stat = p.stat();
+            let tty_nr = stat.get(6)?.parse().ok()?;
+            let tpgid = stat.get(7)?.parse().ok()?;
+            Some((
+                p.pid as i32,
+                tty_nr,
+                p.pgid().ok()?,
+                p.start_time().ok()?,
+                tpgid,
+            ))
+        })
+        .collect();
 
     let mut user_info_list = Vec::new();
     for entry in Utmpx::iter_all_records() {
@@ -155,14 +191,15 @@ fn fetch_user_info() -> Result<Vec<UserInfo>, std::io::Error> {
                     .unwrap_or_default();
             }
 
+            let pid = fetch_foreground_pid(&procs, &entry.tty_device(), entry.pid());
             let user_info = UserInfo {
                 user: entry.user(),
                 terminal: entry.tty_device(),
                 login_time: format_time(entry.login_time().to_string()).unwrap_or_default(),
                 idle_time: fetch_idle_time(entry.tty_device())?,
                 jcpu: format!("{jcpu:.2}"),
-                pcpu: fetch_pcpu_time(entry.pid()).unwrap_or_default().to_string(),
-                command: fetch_cmdline(entry.pid()).unwrap_or_default(),
+                pcpu: fetch_pcpu_time(pid).unwrap_or_default().to_string(),
+                command: fetch_cmdline(pid).unwrap_or_default(),
             };
             user_info_list.push(user_info);
         }
@@ -405,7 +442,7 @@ pub fn uu_app() -> Command {
 mod tests {
     use crate::{
         fetch_cmdline, fetch_pcpu_time, fetch_terminal_number, format_time, format_time_elapsed,
-        format_uptime_procps, get_clock_tick,
+        format_uptime_procps, get_clock_tick, pick_foreground,
     };
     use jiff::{SignedDuration, ZonedDateTime};
     use std::{fs, path::Path, process, time::Duration};
@@ -472,6 +509,37 @@ mod tests {
             fetch_pcpu_time(pid).unwrap(),
             (utime + stime) / get_clock_tick() as f64
         );
+    }
+
+    #[test]
+    fn test_pick_foreground() {
+        let procs = [
+            (100, 34816, 100, 10, 200),
+            (200, 34816, 200, 20, 200),
+            (201, 34816, 200, 30, 200),
+            (301, 34817, 300, 40, 300),
+            (300, 34817, 300, 40, 300),
+        ];
+        assert_eq!(pick_foreground(&procs, 34816, 100), 201);
+        assert_eq!(pick_foreground(&procs, 34817, 300), 301);
+    }
+
+    #[test]
+    fn test_pick_foreground_login_without_tty() {
+        let procs = [
+            (50, 0, 50, 5, 0),
+            (100, 34816, 100, 10, 200),
+            (200, 34816, 200, 20, 200),
+        ];
+        assert_eq!(pick_foreground(&procs, 34816, 50), 200);
+    }
+
+    #[test]
+    fn test_pick_foreground_fallback() {
+        let procs = [(50, 0, 50, 5, 0), (100, 34816, 100, 10, 100)];
+        assert_eq!(pick_foreground(&procs, 34817, 50), 50);
+        assert_eq!(pick_foreground(&procs, 0, 50), 50);
+        assert_eq!(pick_foreground(&[], 34816, 50), 50);
     }
 
     #[test]
