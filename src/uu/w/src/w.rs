@@ -8,10 +8,10 @@ use clap::{Arg, ArgAction, Command};
 #[cfg(target_os = "linux")]
 use jiff::ZonedDateTime;
 #[cfg(target_os = "linux")]
-use std::{collections::HashMap, fs, os::unix::fs::MetadataExt, path::Path, time::SystemTime};
+use std::{fs, os::unix::fs::MetadataExt, path::Path, time::SystemTime};
 use std::{process, time::Duration};
 #[cfg(target_os = "linux")]
-use uu_pgrep::process::walk_process;
+use uu_pgrep::process::{walk_process, ProcessInformation};
 use uucore::error::UResult;
 #[cfg(target_os = "linux")]
 use uucore::libc::{sysconf, _SC_CLK_TCK};
@@ -36,35 +36,26 @@ struct TtyProcess {
     pgrp: u64,
     start_time: u64,
     tpgid: u64,
+    cpu_time: f64,
 }
 
 #[cfg(target_os = "linux")]
-fn walk_tty_processes() -> (Vec<TtyProcess>, HashMap<u64, f64>) {
-    let mut procs = Vec::new();
-    let mut terminal_jcpu = HashMap::new();
-    for mut p in walk_process() {
-        let tty_nr = p.tty_nr().unwrap_or_default();
-        *terminal_jcpu.entry(tty_nr).or_insert(0.0) += stat_cpu_time(p.stat());
-        if let (Ok(pgrp), Ok(start_time), Ok(tpgid)) = (p.pgid(), p.start_time(), p.tpgid()) {
-            procs.push(TtyProcess {
-                pid: p.pid as i32,
-                tty_nr,
-                pgrp,
-                start_time,
-                tpgid,
-            });
-        }
-    }
-    (procs, terminal_jcpu)
+fn read_tty_process(p: &mut ProcessInformation) -> Option<TtyProcess> {
+    Some(TtyProcess {
+        pid: p.pid as i32,
+        tty_nr: p.tty_nr().ok()?,
+        pgrp: p.pgid().ok()?,
+        start_time: p.start_time().ok()?,
+        tpgid: p.tpgid().unwrap_or_default(),
+        cpu_time: stat_cpu_time(p.stat()),
+    })
 }
 
 #[cfg(target_os = "linux")]
-fn fetch_terminal_number(pid: i32) -> Result<u64, std::io::Error> {
-    let stat_path = Path::new("/proc").join(pid.to_string()).join("stat");
-    // Separate stat and get terminal number, which is at position 6
-    let f = fs::read_to_string(stat_path)?;
-    let stat: Vec<&str> = f.split_whitespace().collect();
-    Ok(stat[6].parse().unwrap_or_default())
+fn walk_tty_processes() -> Vec<TtyProcess> {
+    walk_process()
+        .filter_map(|mut p| read_tty_process(&mut p))
+        .collect()
 }
 
 #[cfg(target_os = "linux")]
@@ -73,25 +64,15 @@ fn get_clock_tick() -> i64 {
 }
 
 #[cfg(target_os = "linux")]
-fn fetch_pcpu_time(pid: i32) -> Result<f64, std::io::Error> {
-    let stat_path = Path::new("/proc").join(pid.to_string()).join("stat");
-    // Seperate stat file by whitespace and get utime and stime, which are at
-    // positions 13 and 14 (0-based), respectively.
-    let f = fs::read_to_string(stat_path)?;
-    let stat: Vec<&str> = f.split_whitespace().collect();
-    Ok(stat_cpu_time(&stat))
-}
-
-#[cfg(target_os = "linux")]
-fn stat_cpu_time(stat: &[impl AsRef<str>]) -> f64 {
+fn stat_cpu_time(stat: &[String]) -> f64 {
     // Parse utime and stime to f64
     let utime: f64 = stat
         .get(13)
-        .and_then(|s| s.as_ref().parse().ok())
+        .and_then(|s| s.parse().ok())
         .unwrap_or_default();
     let stime: f64 = stat
         .get(14)
-        .and_then(|s| s.as_ref().parse().ok())
+        .and_then(|s| s.parse().ok())
         .unwrap_or_default();
     // Divide by clock tick to get actual time
     (utime + stime) / get_clock_tick() as f64
@@ -170,35 +151,44 @@ fn pick_foreground(procs: &[TtyProcess], tty_nr: u64, login_pid: i32) -> i32 {
 }
 
 #[cfg(target_os = "linux")]
-fn fetch_foreground_pid(procs: &[TtyProcess], tty: &str, login_pid: i32) -> i32 {
-    fs::metadata(Path::new("/dev").join(tty))
-        .map_or(login_pid, |m| pick_foreground(procs, m.rdev(), login_pid))
+fn terminal_jcpu(procs: &[TtyProcess], tty_nr: u64) -> f64 {
+    procs
+        .iter()
+        .filter(|p| p.tty_nr != 0 && p.tty_nr == tty_nr)
+        .map(|p| p.cpu_time)
+        .sum()
+}
+
+#[cfg(target_os = "linux")]
+fn process_cpu_time(procs: &[TtyProcess], pid: i32) -> f64 {
+    procs
+        .iter()
+        .find(|p| p.pid == pid)
+        .map_or(0.0, |p| p.cpu_time)
+}
+
+#[cfg(target_os = "linux")]
+fn fetch_tty_nr(tty: &str) -> u64 {
+    fs::metadata(Path::new("/dev").join(tty)).map_or(0, |m| m.rdev())
 }
 
 #[cfg(target_os = "linux")]
 fn fetch_user_info() -> Result<Vec<UserInfo>, std::io::Error> {
-    let (procs, terminal_jcpu_hm) = walk_tty_processes();
+    let procs = walk_tty_processes();
 
     let mut user_info_list = Vec::new();
     for entry in Utmpx::iter_all_records() {
         if entry.is_user_process() {
-            let mut jcpu: f64 = 0.0;
-
-            if let Ok(terminal_number) = fetch_terminal_number(entry.pid()) {
-                jcpu = terminal_jcpu_hm
-                    .get(&terminal_number)
-                    .cloned()
-                    .unwrap_or_default();
-            }
-
-            let pid = fetch_foreground_pid(&procs, &entry.tty_device(), entry.pid());
+            let tty_nr = fetch_tty_nr(&entry.tty_device());
+            let jcpu = terminal_jcpu(&procs, tty_nr);
+            let pid = pick_foreground(&procs, tty_nr, entry.pid());
             let user_info = UserInfo {
                 user: entry.user(),
                 terminal: entry.tty_device(),
                 login_time: format_time(entry.login_time().to_string()).unwrap_or_default(),
                 idle_time: fetch_idle_time(entry.tty_device())?,
                 jcpu: format!("{jcpu:.2}"),
-                pcpu: fetch_pcpu_time(pid).unwrap_or_default().to_string(),
+                pcpu: process_cpu_time(&procs, pid).to_string(),
                 command: fetch_cmdline(pid).unwrap_or_default(),
             };
             user_info_list.push(user_info);
@@ -441,11 +431,13 @@ pub fn uu_app() -> Command {
 #[cfg(target_os = "linux")]
 mod tests {
     use crate::{
-        fetch_cmdline, fetch_pcpu_time, fetch_terminal_number, format_time, format_time_elapsed,
-        format_uptime_procps, get_clock_tick, pick_foreground, TtyProcess,
+        fetch_cmdline, fetch_tty_nr, format_time, format_time_elapsed, format_uptime_procps,
+        get_clock_tick, pick_foreground, process_cpu_time, read_tty_process, terminal_jcpu,
+        TtyProcess,
     };
     use jiff::{SignedDuration, ZonedDateTime};
-    use std::{fs, path::Path, process, time::Duration};
+    use std::{fs, os::unix::fs::MetadataExt, process, time::Duration};
+    use uu_pgrep::process::ProcessInformation;
 
     #[test]
     fn test_format_time() {
@@ -488,27 +480,39 @@ mod tests {
     }
 
     #[test]
-    fn test_fetch_terminal_number() {
-        let pid = process::id() as i32;
-        let path = Path::new("/proc").join(pid.to_string()).join("stat");
-        let f = fs::read_to_string(path).unwrap();
-        let stat: Vec<&str> = f.split_whitespace().collect();
-        let term_num = stat[6];
-        assert_eq!(fetch_terminal_number(pid).unwrap().to_string(), term_num);
+    fn test_read_tty_process_name_with_space() {
+        let dir = tempfile::tempdir().unwrap();
+        let proc_dir = dir.path().join("4242");
+        fs::create_dir(&proc_dir).unwrap();
+        fs::write(proc_dir.join("cmdline"), "tmux\0").unwrap();
+        fs::write(proc_dir.join("status"), "Name:\ttmux: client\n").unwrap();
+        fs::write(
+            proc_dir.join("stat"),
+            "4242 (tmux: client) S 1 4242 4242 34816 -1 4194304 0 0 0 0 250 150 0 0 20 0 1 0 1000",
+        )
+        .unwrap();
+        let mut info = ProcessInformation::try_new(proc_dir).unwrap();
+        let p = read_tty_process(&mut info).unwrap();
+        assert_eq!(p.pid, 4242);
+        assert_eq!(p.tty_nr, 34816);
+        assert_eq!(p.pgrp, 4242);
+        assert_eq!(p.tpgid, 0);
+        assert_eq!(p.start_time, 1000);
+        assert_eq!(p.cpu_time, 400.0 / get_clock_tick() as f64);
     }
 
     #[test]
-    fn test_fetch_pcpu_time() {
-        let pid = process::id() as i32;
-        let path = Path::new("/proc").join(pid.to_string()).join("stat");
-        let f = fs::read_to_string(path).unwrap();
-        let stat: Vec<&str> = f.split_whitespace().collect();
-        let utime: f64 = stat[13].parse().unwrap();
-        let stime: f64 = stat[14].parse().unwrap();
-        assert_eq!(
-            fetch_pcpu_time(pid).unwrap(),
-            (utime + stime) / get_clock_tick() as f64
-        );
+    fn test_read_tty_process_current() {
+        let mut info = ProcessInformation::current_process_info().unwrap();
+        let p = read_tty_process(&mut info).unwrap();
+        assert_eq!(p.pid, process::id() as i32);
+    }
+
+    #[test]
+    fn test_fetch_tty_nr() {
+        let rdev = fs::metadata("/dev/null").unwrap().rdev();
+        assert_eq!(fetch_tty_nr("null"), rdev);
+        assert_eq!(fetch_tty_nr("no-such-tty"), 0);
     }
 
     fn tty_process(pid: i32, tty_nr: u64, pgrp: u64, start_time: u64, tpgid: u64) -> TtyProcess {
@@ -518,7 +522,36 @@ mod tests {
             pgrp,
             start_time,
             tpgid,
+            cpu_time: 0.0,
         }
+    }
+
+    #[test]
+    fn test_terminal_jcpu() {
+        let procs = [
+            TtyProcess {
+                cpu_time: 1.5,
+                ..tty_process(50, 0, 50, 5, 0)
+            },
+            TtyProcess {
+                cpu_time: 2.0,
+                ..tty_process(100, 34816, 100, 10, 100)
+            },
+            TtyProcess {
+                cpu_time: 0.5,
+                ..tty_process(101, 34816, 100, 11, 100)
+            },
+            TtyProcess {
+                cpu_time: 4.0,
+                ..tty_process(200, 34817, 200, 20, 200)
+            },
+        ];
+        assert_eq!(terminal_jcpu(&procs, 34816), 2.5);
+        assert_eq!(terminal_jcpu(&procs, 34817), 4.0);
+        assert_eq!(terminal_jcpu(&procs, 0), 0.0);
+        assert_eq!(terminal_jcpu(&procs, 34818), 0.0);
+        assert_eq!(process_cpu_time(&procs, 101), 0.5);
+        assert_eq!(process_cpu_time(&procs, 999), 0.0);
     }
 
     #[test]
