@@ -58,8 +58,26 @@ pub fn uumain(args: impl uucore::Args) -> UResult<()> {
         return Err(arg_formats.err().unwrap());
     };
 
+    // a bare `-u` asks for the user format, `-u USER` selects processes
+    let user_format = matches.contains_id("u")
+        && matches
+            .get_many::<Vec<u32>>("u")
+            .is_none_or(|mut users| users.next().is_none());
+
+    // `-f` and `-x` are accepted together with `-o`, which then sets the columns
+    if !arg_formats.is_empty()
+        && (user_format
+            || ["F", "j", "l", "P", "s", "v", "X"]
+                .iter()
+                .any(|flag| matches.get_flag(flag)))
+    {
+        return Err(USimpleError::new(1, "error: conflicting format options"));
+    }
+
     // Collect codes with order
-    let codes = if matches.get_flag("f") {
+    let codes = if !arg_formats.is_empty() {
+        arg_formats.iter().map(|it| it.key().to_owned()).collect()
+    } else if matches.get_flag("f") {
         full_format_codes()
     } else if matches.get_flag("F") {
         extra_full_format_codes()
@@ -73,12 +91,7 @@ pub fn uumain(args: impl uucore::Args) -> UResult<()> {
         default_with_psr_codes()
     } else if matches.get_flag("s") {
         signal_format_codes()
-    } else if matches.contains_id("u")
-        && matches
-            .get_many::<Vec<u32>>("u")
-            .is_none_or(|mut users| users.next().is_none())
-    {
-        // a bare `-u` asks for the user format, `-u USER` selects processes
+    } else if user_format {
         user_format_codes()
     } else if matches.get_flag("v") {
         vm_format_codes()
@@ -86,10 +99,8 @@ pub fn uumain(args: impl uucore::Args) -> UResult<()> {
         bsd_format_codes()
     } else if matches.get_flag("X") {
         register_format_codes()
-    } else if arg_formats.is_empty() {
-        default_codes()
     } else {
-        arg_formats.iter().map(|it| it.key().to_owned()).collect()
+        default_codes()
     };
 
     // Collect pickers ordered by codes
