@@ -152,10 +152,12 @@ pub fn find_matching_pids(settings: &Settings) -> UResult<Vec<ProcessInformation
     let mut pids = collect_matched_pids(settings)?;
 
     let is_long_match = if settings.exact {
-        settings
-            .regex
-            .as_str()
-            .trim_matches('^')
+        let pattern = settings.regex.as_str();
+        pattern
+            .strip_prefix("^(")
+            .and_then(|pattern| pattern.strip_suffix(")$"))
+            .unwrap_or(pattern)
+            .trim_start_matches('^')
             .trim_matches('$')
             .len()
             > 15
@@ -201,7 +203,9 @@ fn try_get_pattern_from(matches: &ArgMatches) -> UResult<String> {
     };
 
     let pattern = if matches.get_flag("exact") {
-        &format!("^{pattern}$")
+        // "a)|(b" is not valid on its own, but it would be inside the group.
+        Regex::new(pattern).map_err(|e| USimpleError::new(2, e.to_string()))?;
+        &format!("^({pattern})$")
     } else {
         pattern
     };
