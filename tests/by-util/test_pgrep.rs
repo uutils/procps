@@ -6,7 +6,7 @@
 #[cfg(target_os = "linux")]
 use std::{
     array,
-    process::{Child, Command},
+    process::{Child, Command, Stdio},
 };
 
 #[cfg(target_os = "linux")]
@@ -237,6 +237,47 @@ fn test_ignore_case() {
     for arg in ["-i", "--ignore-case"] {
         new_ucmd!().arg("SH").arg(arg).succeeds();
     }
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn test_ignore_case_full() {
+    let mut child = Command::new("sh")
+        .args(["-c", "read _", "IgnoreCaseFull"])
+        .stdin(Stdio::piped())
+        .spawn()
+        .unwrap();
+
+    for pattern in ["ignorecasefull", "IGNORECASEFULL", "IgnoreCaseFull"] {
+        new_ucmd!()
+            .args(&["-i", "-f", pattern, "-P"])
+            .arg(std::process::id().to_string())
+            .succeeds()
+            .stdout_is(format!("{}\n", child.id()));
+    }
+
+    child.kill().unwrap();
+    child.wait().unwrap();
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn test_ignore_case_regex_escape() {
+    let mut child = Command::new("sleep").arg("2").spawn().unwrap();
+    let parent = std::process::id().to_string();
+
+    new_ucmd!()
+        .args(&["-i", r"SLE\Sp", "-P", &parent])
+        .succeeds()
+        .stdout_contains(child.id().to_string());
+    new_ucmd!()
+        .args(&["-i", r"SLE\Wp", "-P", &parent])
+        .fails()
+        .code_is(1)
+        .no_output();
+
+    child.kill().unwrap();
+    child.wait().unwrap();
 }
 
 #[test]

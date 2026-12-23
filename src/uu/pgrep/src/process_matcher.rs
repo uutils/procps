@@ -9,7 +9,7 @@ use std::hash::Hash;
 use std::{collections::HashSet, io};
 
 use clap::{arg, Arg, ArgAction, ArgMatches};
-use regex::Regex;
+use regex::{Regex, RegexBuilder};
 #[cfg(unix)]
 use uucore::{
     display::Quotable,
@@ -26,7 +26,6 @@ pub struct Settings {
 
     pub exact: bool,
     pub full: bool,
-    pub ignore_case: bool,
     pub inverse: bool,
     pub newest: bool,
     pub oldest: bool,
@@ -54,13 +53,15 @@ pub struct Settings {
 
 pub fn get_match_settings(matches: &ArgMatches) -> UResult<Settings> {
     let pattern = try_get_pattern_from(matches)?;
-    let regex = Regex::new(&pattern).map_err(|e| USimpleError::new(2, e.to_string()))?;
+    let regex = RegexBuilder::new(&pattern)
+        .case_insensitive(matches.get_flag("ignore-case"))
+        .build()
+        .map_err(|e| USimpleError::new(2, e.to_string()))?;
 
     let settings = Settings {
         regex,
         exact: matches.get_flag("exact"),
         full: matches.get_flag("full"),
-        ignore_case: matches.get_flag("ignore-case"),
         inverse: matches.get_flag("inverse"),
         newest: matches.get_flag("newest"),
         oldest: matches.get_flag("oldest"),
@@ -194,12 +195,6 @@ fn try_get_pattern_from(matches: &ArgMatches) -> UResult<String> {
         None => return Ok(String::new()),
     };
 
-    let pattern = if matches.get_flag("ignore-case") {
-        &pattern.to_lowercase()
-    } else {
-        pattern
-    };
-
     let pattern = if matches.get_flag("exact") {
         &format!("^{pattern}$")
     } else {
@@ -317,11 +312,6 @@ fn collect_matched_pids(settings: &Settings) -> UResult<Vec<ProcessInformation>>
             };
 
             let name = pid.name().unwrap();
-            let name = if settings.ignore_case {
-                name.to_lowercase()
-            } else {
-                name
-            };
             let pattern_matched = {
                 let want = if settings.full {
                     // Equals `cmdline` in /proc/<pid>/cmdline
