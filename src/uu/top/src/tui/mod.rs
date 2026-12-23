@@ -337,8 +337,9 @@ impl<'a> Tui<'a> {
                     format!("{unit_name} Mem "), // space to align with "Swap"
                     mem.used as f64 / mem.total as f64 * 100.0,
                     format_memory(mem.total, unit),
-                    (mem.total - mem.free - mem.buff_cache) as f64 / mem.total as f64,
-                    (mem.free + mem.buff_cache - mem.available) as f64 / mem.total as f64,
+                    mem.total.saturating_sub(mem.free + mem.buff_cache) as f64 / mem.total as f64,
+                    (mem.free + mem.buff_cache).saturating_sub(mem.available) as f64
+                        / mem.total as f64,
                     bar_content,
                     false,
                 ));
