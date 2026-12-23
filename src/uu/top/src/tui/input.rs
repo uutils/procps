@@ -464,6 +464,16 @@ pub fn handle_input(
     false
 }
 
+/// A PID of 0 means top itself.
+#[cfg(unix)]
+fn parse_pid(input: &str) -> Option<u32> {
+    let pid = match input.parse().ok()? {
+        0 => std::process::id(),
+        pid => pid,
+    };
+    crate::action::single_pid(pid).map(|_| pid)
+}
+
 fn handle_input_value(
     input_event: InputEvent,
     settings: &Settings,
@@ -587,9 +597,8 @@ fn handle_input_value(
         }
         #[cfg(target_os = "linux")]
         InputEvent::ReniceProc => {
-            let input_value = { tui_stat.read().unwrap().input_value.parse::<u32>() };
             let mut stat = tui_stat.write().unwrap();
-            if let Ok(pid) = input_value {
+            if let Some(pid) = parse_pid(&stat.input_value) {
                 stat.selected_process = Some(pid);
             } else {
                 let is_empty = stat.input_value.trim().is_empty();
@@ -632,9 +641,8 @@ fn handle_input_value(
         }
         #[cfg(unix)]
         InputEvent::KillProc => {
-            let input_value = { tui_stat.read().unwrap().input_value.parse::<u32>() };
             let mut stat = tui_stat.write().unwrap();
-            if let Ok(pid) = input_value {
+            if let Some(pid) = parse_pid(&stat.input_value) {
                 stat.selected_process = Some(pid);
             } else {
                 let is_empty = stat.input_value.trim().is_empty();
@@ -676,6 +684,21 @@ fn handle_input_value(
                 ));
             }
             should_update.store(true, Ordering::Relaxed);
+        }
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_parse_pid() {
+        assert_eq!(parse_pid("1"), Some(1));
+        assert_eq!(parse_pid("2147483647"), Some(2147483647));
+        assert_eq!(parse_pid("0"), Some(std::process::id()));
+        for input in ["", "abc", "-1", "2147483648", "4294967295"] {
+            assert_eq!(parse_pid(input), None, "{input}");
         }
     }
 }
