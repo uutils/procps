@@ -96,7 +96,8 @@ pub fn clap_args() -> Vec<Arg> {
         // Expressions
         arg!(-c --command   <command>   ...   "expression is a command name"),
         arg!(-p --pid       <pid>       ...   "expression is a process id number")
-            .value_parser(value_parser!(u32)),
+            // kill(2) takes 0 and negative PIDs for a process group or every process
+            .value_parser(value_parser!(u32).range(1..=i32::MAX as i64)),
         arg!(-t --tty       <tty>       ...   "expression is a terminal"),
         arg!(-u --user      <username>  ...   "expression is a username"),
         // arg!(--ns <PID>                "match the processes that belong to the same namespace as <pid>"),
@@ -104,4 +105,25 @@ pub fn clap_args() -> Vec<Arg> {
         //     .value_delimiter(',')
         //     .value_parser(["ipc", "mnt", "net", "pid", "user", "uts"]),
     ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use clap::Command;
+
+    #[test]
+    fn test_pid_range() {
+        let parse = |pid| {
+            Command::new("skill")
+                .args(clap_args())
+                .try_get_matches_from(["skill", "-p", pid])
+        };
+
+        assert!(parse("1").is_ok());
+        assert!(parse("2147483647").is_ok());
+        for pid in ["0", "2147483648", "4294967295"] {
+            assert!(parse(pid).is_err(), "{pid}");
+        }
+    }
 }
