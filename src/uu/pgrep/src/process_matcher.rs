@@ -117,6 +117,17 @@ pub fn get_match_settings(matches: &ArgMatches) -> UResult<Settings> {
         ignore_ancestors: matches.get_flag("ignore-ancestors"),
     };
 
+    if settings.logpidfile && settings.pidfile.is_none() {
+        return Err(USimpleError::new(
+            2,
+            format!(
+                "-L without -F makes no sense\n\
+                 Try `{} --help' for more information.",
+                uucore::util_name()
+            ),
+        ));
+    }
+
     if !settings.newest
         && !settings.oldest
         && settings.runstates.is_none()
