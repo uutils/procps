@@ -761,6 +761,60 @@ fn test_exact_long_pattern_no_match() {
 }
 
 #[test]
+#[cfg(target_os = "linux")]
+fn test_exact_pattern_length() {
+    new_ucmd!()
+        .arg("--exact")
+        .arg("A".repeat(15))
+        .fails()
+        .code_is(1)
+        .no_output();
+
+    new_ucmd!()
+        .arg("--exact")
+        .arg("A".repeat(16))
+        .fails()
+        .code_is(1)
+        .stderr_contains("longer than 15 characters");
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn test_exact_alternation() {
+    let mut child = Command::new("sleep").arg("10").spawn().unwrap();
+    let pid = child.id().to_string();
+    let parent = std::process::id().to_string();
+
+    for pattern in ["sleep|NOMATCH", "NOMATCH|sleep", "^sleep$|NOMATCH"] {
+        let result = new_ucmd!()
+            .args(&["--parent", &parent, "--exact", pattern])
+            .succeeds();
+        assert!(result.stdout_str().lines().any(|line| line == pid));
+    }
+
+    for pattern in ["slee|NOMATCH", "NOMATCH|leep", "^slee|leep$"] {
+        new_ucmd!()
+            .args(&["--parent", &parent, "--exact", pattern])
+            .fails()
+            .code_is(1)
+            .no_output();
+    }
+
+    child.kill().unwrap();
+    child.wait().unwrap();
+}
+
+#[test]
+fn test_exact_unbalanced_pattern() {
+    new_ucmd!()
+        .args(&["--exact", "a)|(b"])
+        .fails()
+        .code_is(2)
+        .no_stdout()
+        .stderr_contains("unopened group");
+}
+
+#[test]
 fn test_pattern_longer_than_15_characters() {
     new_ucmd!()
         .arg("1234567890123456")
