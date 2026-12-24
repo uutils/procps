@@ -82,40 +82,38 @@ pub fn get_pickers(matches: &ArgMatches) -> Vec<Picker> {
 }
 
 #[cfg(target_os = "linux")]
-pub fn get_stats() -> Vec<(String, u64)> {
+pub fn get_stats(matches: &ArgMatches) -> Vec<(String, u64)> {
     let proc_data = ProcData::new();
-    get_stats_from(&proc_data)
+    get_stats_from(&proc_data, memory_unit(matches))
 }
 
 #[cfg(target_os = "linux")]
-fn get_stats_from(proc_data: &ProcData) -> Vec<(String, u64)> {
+fn get_stats_from(proc_data: &ProcData, (divisor, letter): (u64, char)) -> Vec<(String, u64)> {
     let memory_info = Meminfo::from_proc_map(&proc_data.meminfo);
     let cpu_load = CpuLoadRaw::from_proc_map(&proc_data.stat);
-    let to_kib = |size: bytesize::ByteSize| size.0 / bytesize::KIB;
+    let to_kib = |size: bytesize::ByteSize| size.0 / divisor;
+    let name = |what: &str| format!("{letter} {what}");
 
     vec![
-        ("K total memory".to_string(), to_kib(memory_info.mem_total)),
+        (name("total memory"), to_kib(memory_info.mem_total)),
         (
-            "K used memory".to_string(),
+            name("used memory"),
             to_kib(memory_info.mem_total - memory_info.mem_available),
         ),
-        ("K active memory".to_string(), to_kib(memory_info.active)),
+        (name("active memory"), to_kib(memory_info.active)),
+        (name("inactive memory"), to_kib(memory_info.inactive)),
+        (name("free memory"), to_kib(memory_info.mem_free)),
+        (name("buffer memory"), to_kib(memory_info.buffers)),
         (
-            "K inactive memory".to_string(),
-            to_kib(memory_info.inactive),
-        ),
-        ("K free memory".to_string(), to_kib(memory_info.mem_free)),
-        ("K buffer memory".to_string(), to_kib(memory_info.buffers)),
-        (
-            "K swap cache".to_string(),
+            name("swap cache"),
             to_kib(memory_info.cached + memory_info.s_reclaimable),
         ),
-        ("K total swap".to_string(), to_kib(memory_info.swap_total)),
+        (name("total swap"), to_kib(memory_info.swap_total)),
         (
-            "K used swap".to_string(),
+            name("used swap"),
             to_kib(memory_info.swap_total - memory_info.swap_free),
         ),
-        ("K free swap".to_string(), to_kib(memory_info.swap_free)),
+        (name("free swap"), to_kib(memory_info.swap_free)),
         ("non-nice user cpu ticks".to_string(), cpu_load.user),
         ("nice user cpu ticks".to_string(), cpu_load.nice),
         ("system cpu ticks".to_string(), cpu_load.system),
@@ -238,7 +236,9 @@ mod tests {
             .map(|name| (name, 1024));
             let proc_data = build_proc_data(&meminfo, &format!("{user} {nice} 0 0 0 0 0 0 0 0"));
 
-            let stats: HashMap<_, _> = get_stats_from(&proc_data).into_iter().collect();
+            let stats: HashMap<_, _> = get_stats_from(&proc_data, (bytesize::KIB, 'K'))
+                .into_iter()
+                .collect();
             assert_eq!(stats["non-nice user cpu ticks"], user);
             assert_eq!(stats["nice user cpu ticks"], nice);
         }
@@ -263,7 +263,9 @@ mod tests {
             "0 0 0 0 0 0 0 0 0 0",
         );
 
-        let stats: HashMap<_, _> = get_stats_from(&proc_data).into_iter().collect();
+        let stats: HashMap<_, _> = get_stats_from(&proc_data, (bytesize::KIB, 'K'))
+            .into_iter()
+            .collect();
         for (name, kib) in [
             ("K total memory", 16_000_000),
             ("K used memory", 5_000_000),
@@ -338,16 +340,19 @@ pub fn get_disk_sum() -> UResult<Vec<(String, u64)>> {
 
 #[cfg(target_os = "linux")]
 fn with_unit(x: u64, arg: &ArgMatches) -> u64 {
-    if let Some(unit) = arg.get_one::<String>("unit") {
-        return match unit.as_str() {
-            "k" => x / bytesize::KB,
-            "K" => x / bytesize::KIB,
-            "m" => x / bytesize::MB,
-            "M" => x / bytesize::MIB,
-            _ => unreachable!(),
-        };
+    x / memory_unit(arg).0
+}
+
+/// The size in bytes and the letter of the unit selected with `-S`, which is
+/// KiB by default.
+#[cfg(target_os = "linux")]
+fn memory_unit(arg: &ArgMatches) -> (u64, char) {
+    match arg.get_one::<String>("unit").map(String::as_str) {
+        Some("k") => (bytesize::KB, 'k'),
+        Some("m") => (bytesize::MB, 'm'),
+        Some("M") => (bytesize::MIB, 'M'),
+        _ => (bytesize::KIB, 'K'),
     }
-    x / bytesize::KIB
 }
 
 #[cfg(target_os = "linux")]
