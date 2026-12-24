@@ -195,21 +195,11 @@ impl SlabInfo {
         }
     }
 
+    /// Average object size, weighted by the number of objects of each cache.
     pub fn object_avg(&self) -> u64 {
-        let Some(offset) = self.offset("objsize") else {
-            return 0;
-        };
-
-        let iter = self.data.iter().filter_map(|(_, data)| data.get(offset));
-
-        let count = iter.clone().count();
-        let sum = iter.sum::<u64>();
-
-        if count == 0 {
-            0
-        } else {
-            (sum) / (count as u64)
-        }
+        self.total_size()
+            .checked_div(self.total_objs())
+            .unwrap_or(0)
     }
 
     pub fn total_active_objs(&self) -> u64 {
@@ -248,24 +238,17 @@ impl SlabInfo {
             .sum::<u64>()
     }
 
+    /// Number of caches with at least one active object.
     pub fn total_active_cache(&self) -> u64 {
         self.names()
             .iter()
-            .map(|name| {
-                self.fetch(name, "objsize").unwrap_or_default()
-                    * self.fetch(name, "active_objs").unwrap_or_default()
-            })
-            .sum::<u64>()
+            .filter(|name| self.fetch(name, "active_objs").unwrap_or_default() > 0)
+            .count() as u64
     }
 
+    /// Number of caches.
     pub fn total_cache(&self) -> u64 {
-        self.names()
-            .iter()
-            .map(|name| {
-                self.fetch(name, "objsize").unwrap_or_default()
-                    * self.fetch(name, "num_objs").unwrap_or_default()
-            })
-            .sum::<u64>()
+        self.names().len() as u64
     }
 }
 
@@ -365,5 +348,20 @@ mod tests {
             result.fetch("dmaengine-unmap-2", "active_slabs").unwrap(),
             16389
         );
+    }
+
+    #[test]
+    fn test_summary_counts_caches_and_weights_the_average() {
+        let content = "slabinfo - version: 2.1\n\
+# name <active_objs> <num_objs> <objsize> <objperslab> <pagesperslab> : tunables <limit> <batchcount> <sharedfactor> : slabdata <active_slabs> <num_slabs> <sharedavail>\n\
+small 90 100 100 10 1 : tunables 0 0 0 : slabdata 9 10 0\n\
+big 10 10 1000 4 1 : tunables 0 0 0 : slabdata 3 3 0\n\
+empty 0 20 50 10 1 : tunables 0 0 0 : slabdata 0 2 0\n";
+        let info = SlabInfo::parse(content).unwrap();
+
+        assert_eq!(info.total_cache(), 3);
+        assert_eq!(info.total_active_cache(), 2);
+        // (100 * 100 + 10 * 1000 + 20 * 50) / 130 objects = 161.5
+        assert_eq!(info.object_avg(), 161);
     }
 }
