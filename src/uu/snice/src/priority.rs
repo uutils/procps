@@ -4,6 +4,7 @@
 // file that was distributed with this source code.
 
 use std::fmt::Display;
+use std::str::FromStr;
 use thiserror::Error;
 
 #[derive(Debug, Error, PartialEq, Eq)]
@@ -24,14 +25,14 @@ impl TryFrom<String> for Priority {
     type Error = Error;
 
     fn try_from(value: String) -> Result<Self, Self::Error> {
-        Self::try_from(value.as_str())
+        Self::from_str(value.as_str())
     }
 }
 
-impl TryFrom<&str> for Priority {
-    type Error = Error;
+impl FromStr for Priority {
+    type Err = Error;
 
-    fn try_from(value: &str) -> Result<Self, Self::Error> {
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
         if let Some(stripped_value) = value.strip_prefix("-") {
             stripped_value
                 .parse::<u32>()
@@ -73,19 +74,19 @@ mod tests {
 
     #[test]
     fn test_try_from() {
-        assert!(Priority::try_from("4").is_ok());
+        assert!(Priority::from_str("4").is_ok());
         assert!(Priority::try_from(String::from("4")).is_ok());
 
-        assert_eq!(Priority::try_from("-4"), Ok(Priority::Decrease(4)));
-        assert_eq!(Priority::try_from("+4"), Ok(Priority::Increase(4)));
-        assert_eq!(Priority::try_from("4"), Ok(Priority::To(4)));
+        assert_eq!(Priority::from_str("-4"), Ok(Priority::Decrease(4)));
+        assert_eq!(Priority::from_str("+4"), Ok(Priority::Increase(4)));
+        assert_eq!(Priority::from_str("4"), Ok(Priority::To(4)));
 
         assert_eq!(
-            Priority::try_from("-4-"),
+            Priority::from_str("-4-"),
             Err(Error::ParsingFailed("-4-".into()))
         );
         assert_eq!(
-            Priority::try_from("+4+"),
+            Priority::from_str("+4+"),
             Err(Error::ParsingFailed("+4+".into()))
         );
     }

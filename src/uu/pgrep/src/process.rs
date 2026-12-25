@@ -8,6 +8,7 @@ use std::fs::read_link;
 use std::hash::Hash;
 #[cfg(target_os = "linux")]
 use std::ops::RangeInclusive;
+use std::str::FromStr;
 use std::sync::{LazyLock, OnceLock};
 use std::{
     collections::HashMap,
@@ -154,14 +155,14 @@ impl TryFrom<String> for Teletype {
             return Ok(Self::Unknown);
         }
 
-        Self::try_from(value.as_str())
+        Self::from_str(value.as_str())
     }
 }
 
-impl TryFrom<&str> for Teletype {
-    type Error = ();
+impl FromStr for Teletype {
+    type Err = ();
 
-    fn try_from(value: &str) -> Result<Self, Self::Error> {
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
         Self::try_from(PathBuf::from(value))
     }
 }
@@ -230,10 +231,10 @@ impl TryFrom<char> for RunState {
     }
 }
 
-impl TryFrom<&str> for RunState {
-    type Error = io::Error;
+impl FromStr for RunState {
+    type Err = io::Error;
 
-    fn try_from(value: &str) -> Result<Self, Self::Error> {
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
         if value.len() != 1 {
             return Err(io::ErrorKind::InvalidInput.into());
         }
@@ -251,7 +252,7 @@ impl TryFrom<String> for RunState {
     type Error = io::Error;
 
     fn try_from(value: String) -> Result<Self, Self::Error> {
-        Self::try_from(value.as_str())
+        Self::from_str(value.as_str())
     }
 }
 
@@ -259,7 +260,7 @@ impl TryFrom<&String> for RunState {
     type Error = io::Error;
 
     fn try_from(value: &String) -> Result<Self, Self::Error> {
-        Self::try_from(value.as_str())
+        Self::from_str(value.as_str())
     }
 }
 
@@ -271,10 +272,10 @@ pub struct CgroupMembership {
     pub cgroup_path: String,
 }
 
-impl TryFrom<&str> for CgroupMembership {
-    type Error = io::Error;
+impl FromStr for CgroupMembership {
+    type Err = io::Error;
 
-    fn try_from(value: &str) -> Result<Self, Self::Error> {
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
         let parts: Vec<&str> = value.split(':').collect();
         if parts.len() != 3 {
             return Err(io::ErrorKind::InvalidData.into());
@@ -654,7 +655,7 @@ impl ProcessInformation {
     pub fn cgroups(&mut self) -> Result<Vec<CgroupMembership>, io::Error> {
         fs::read_to_string(format!("/proc/{}/cgroup", self.pid))?
             .lines()
-            .map(CgroupMembership::try_from)
+            .map(CgroupMembership::from_str)
             .collect()
     }
 
@@ -676,7 +677,7 @@ impl ProcessInformation {
     ///
     /// If parsing failed, this function will return [io::ErrorKind::InvalidInput]
     pub fn run_state(&mut self) -> Result<RunState, io::Error> {
-        RunState::try_from(self.stat().get(2).unwrap().as_str())
+        RunState::from_str(self.stat().get(2).unwrap().as_str())
     }
 
     /// Get the controlling terminal from the tty_nr field in /proc/<pid>/stat
@@ -849,20 +850,20 @@ unknown              /dev/tty        4 1-63 console"#;
 
     #[test]
     fn test_run_state_conversion() {
-        assert_eq!(RunState::try_from("R").unwrap(), RunState::Running);
-        assert_eq!(RunState::try_from("S").unwrap(), RunState::Sleeping);
+        assert_eq!(RunState::from_str("R").unwrap(), RunState::Running);
+        assert_eq!(RunState::from_str("S").unwrap(), RunState::Sleeping);
         assert_eq!(
-            RunState::try_from("D").unwrap(),
+            RunState::from_str("D").unwrap(),
             RunState::UninterruptibleWait
         );
-        assert_eq!(RunState::try_from("T").unwrap(), RunState::Stopped);
-        assert_eq!(RunState::try_from("Z").unwrap(), RunState::Zombie);
-        assert_eq!(RunState::try_from("t").unwrap(), RunState::TraceStopped);
-        assert_eq!(RunState::try_from("X").unwrap(), RunState::Dead);
-        assert_eq!(RunState::try_from("I").unwrap(), RunState::Idle);
+        assert_eq!(RunState::from_str("T").unwrap(), RunState::Stopped);
+        assert_eq!(RunState::from_str("Z").unwrap(), RunState::Zombie);
+        assert_eq!(RunState::from_str("t").unwrap(), RunState::TraceStopped);
+        assert_eq!(RunState::from_str("X").unwrap(), RunState::Dead);
+        assert_eq!(RunState::from_str("I").unwrap(), RunState::Idle);
 
-        assert!(RunState::try_from("G").is_err());
-        assert!(RunState::try_from("Rg").is_err());
+        assert!(RunState::from_str("G").is_err());
+        assert!(RunState::from_str("Rg").is_err());
     }
 
     #[test]
