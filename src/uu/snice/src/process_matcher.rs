@@ -3,6 +3,8 @@
 // For the full copyright and license information, please view the LICENSE
 // file that was distributed with this source code.
 
+use std::str::FromStr;
+
 use crate::action::SelectedTarget;
 use crate::SignalDisplay;
 use clap::{arg, value_parser, Arg, ArgMatches};
@@ -60,7 +62,7 @@ impl Settings {
             // Like procps-ng, a terminal without a character device under
             // /dev selects nothing.
             .filter(|name| tty_exists(name))
-            .flat_map(|it| Teletype::try_from(it.as_str()))
+            .flat_map(|it| Teletype::from_str(it.as_str()))
             .map(SelectedTarget::Tty)
             .collect::<Vec<_>>();
 
