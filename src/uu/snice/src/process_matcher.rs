@@ -3,6 +3,8 @@
 // For the full copyright and license information, please view the LICENSE
 // file that was distributed with this source code.
 
+use std::str::FromStr;
+
 use crate::action::SelectedTarget;
 use crate::SignalDisplay;
 use clap::{arg, value_parser, Arg, ArgMatches};
@@ -57,7 +59,7 @@ impl Settings {
         let tty = matches
             .get_many::<String>("tty")
             .unwrap_or_default()
-            .flat_map(|it| Teletype::try_from(it.as_str()))
+            .flat_map(|it| Teletype::from_str(it.as_str()))
             .map(SelectedTarget::Tty)
             .collect::<Vec<_>>();
 
