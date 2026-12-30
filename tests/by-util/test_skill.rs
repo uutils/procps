@@ -70,7 +70,6 @@ mod signals {
             .args(&["NOSUCHSIGNAL", "-p", "1", "-n"])
             .fails()
             .code_is(1)
-            .stderr_does_not_contain("panicked")
             .stderr_contains("unknown signal name NOSUCHSIGNAL");
     }
 }

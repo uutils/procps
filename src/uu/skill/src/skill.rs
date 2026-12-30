@@ -6,6 +6,7 @@
 use clap::{crate_version, Arg, Command};
 #[cfg(unix)]
 use nix::{sys::signal, sys::signal::Signal, unistd::Pid};
+#[cfg(unix)]
 use std::ffi::OsString;
 use uu_snice::{
     collect_pids, construct_verbose_result, print_signals, process_matcher, ActionResult,
@@ -16,7 +17,7 @@ use uucore::signals::signal_by_name_or_value;
 
 #[uucore::main]
 pub fn uumain(args: impl uucore::Args) -> UResult<()> {
-    #[allow(unused_mut)]
+    #[cfg(unix)]
     let mut args: Vec<OsString> = args.collect();
     #[cfg(unix)]
     let hyphenated_signal = take_hyphenated_signal(&mut args);
@@ -75,21 +76,13 @@ pub fn uumain(args: impl uucore::Args) -> UResult<()> {
 /// arguments and returns it without its hyphen.
 #[cfg(unix)]
 fn take_hyphenated_signal(args: &mut Vec<OsString>) -> Option<String> {
-    let pos = args.iter().skip(1).position(|arg| {
-        arg.to_str()
-            .and_then(|arg| arg.strip_prefix('-'))
-            .is_some_and(|name| {
-                !name.starts_with('-')
-                    && !name.is_empty()
-                    && (name.bytes().all(|b| b.is_ascii_digit())
-                        || (name.bytes().all(|b| b.is_ascii_alphanumeric())
-                            && signal_by_name_or_value(name).is_some()))
-            })
-    })? + 1;
-    args.remove(pos)
-        .into_string()
-        .ok()
-        .map(|arg| arg[1..].to_owned())
+    let (pos, signal) = args.iter().enumerate().skip(1).find_map(|(pos, arg)| {
+        let name = arg.to_str()?.strip_prefix('-')?;
+        signal_by_name_or_value(name)?;
+        Some((pos, name.to_owned()))
+    })?;
+    args.remove(pos);
+    Some(signal)
 }
 
 #[cfg(unix)]
