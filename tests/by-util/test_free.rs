@@ -293,3 +293,10 @@ fn test_count_leading_space_and_sign() {
         new_ucmd!().args(&["-c", value]).succeeds();
     }
 }
+
+#[test]
+fn test_seconds_comma_and_plus_sign() {
+    for value in ["1,5", "+1"] {
+        new_ucmd!().args(&["-s", value, "-c", "1"]).succeeds();
+    }
+}

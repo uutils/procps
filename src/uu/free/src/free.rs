@@ -198,20 +198,26 @@ fn parse_seconds(input: &str) -> Option<f64> {
     format!("{sign}0{int}.{frac}0").parse().ok()
 }
 
-/// Parse the `-c` value. The error tells whether the value is a number out
-/// of range (negative, zero or too large), which procps-ng reports apart.
-fn parse_count(input: &str) -> Result<u64, bool> {
+/// Parse the `-c` value. Like procps-ng, a number out of range (negative,
+/// zero or too large) is reported apart from a value that is not a number.
+fn parse_count(input: &str) -> UResult<u64> {
+    let error = |reason: &str| {
+        USimpleError::new(
+            1,
+            format!("failed to parse count argument: '{input}'{reason}"),
+        )
+    };
     let number = input.trim_start_matches(C_SPACE);
     let (negative, digits) = match number.strip_prefix(['+', '-']) {
         Some(rest) => (number.starts_with('-'), rest),
         None => (false, number),
     };
     if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
-        return Err(false);
+        return Err(error(""));
     }
     match digits.parse::<u64>() {
         Ok(count) if count > 0 && !negative => Ok(count),
-        _ => Err(true),
+        _ => Err(error(": Numerical result out of range")),
     }
 }
 
@@ -219,23 +225,10 @@ fn parse_count(input: &str) -> Result<u64, bool> {
 pub fn uumain(args: impl uucore::Args) -> UResult<()> {
     let matches = uu_app().try_get_matches_from(args)?;
 
-    let count: Option<u64> = match matches.get_one::<String>("count") {
-        None => None,
-        Some(input) => match parse_count(input) {
-            Ok(count) => Some(count),
-            Err(out_of_range) => {
-                let reason = if out_of_range {
-                    ": Numerical result out of range"
-                } else {
-                    ""
-                };
-                return Err(USimpleError::new(
-                    1,
-                    format!("failed to parse count argument: '{input}'{reason}"),
-                ));
-            }
-        },
-    };
+    let count = matches
+        .get_one::<String>("count")
+        .map(|input| parse_count(input))
+        .transpose()?;
     let seconds: Option<f64> = match matches.get_one::<String>("seconds") {
         None => None,
         // procps-ng waits a whole number of microseconds, so less than one
