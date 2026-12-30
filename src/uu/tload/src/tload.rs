@@ -68,20 +68,11 @@ impl Settings {
         if delay > i64::from(u32::MAX) {
             return Err(USimpleError::new(1, "too large delay value"));
         }
-        // procps-ng reads the scale with strtod(), so decimals and exponents are fine
+        // Decimals and exponents are fine
         let scale_arg = matches.get_one::<String>("scale").unwrap();
-        let scale = scale_arg
-            .trim_start_matches(|c| matches!(c, ' ' | '\t'..='\r'))
-            .parse::<f64>()
-            .map_err(|_| {
-                USimpleError::new(1, format!("failed to parse argument: '{scale_arg}'"))
-            })?;
-        if scale.is_infinite() && !scale_arg.to_ascii_lowercase().contains("inf") {
-            return Err(USimpleError::new(
-                1,
-                format!("failed to parse argument: '{scale_arg}': Numerical result out of range"),
-            ));
-        }
+        let scale = trim_blanks(scale_arg).parse::<f64>().map_err(|_| {
+            USimpleError::new(1, format!("failed to parse argument: '{scale_arg}'"))
+        })?;
         if scale < 0.0 {
             return Err(USimpleError::new(1, "scale cannot be negative"));
         }
@@ -161,10 +152,15 @@ pub fn uumain(args: impl uucore::Args) -> UResult<()> {
     Ok(())
 }
 
-/// Parse a number like procps-ng does (strtol): blanks and a sign are accepted
-/// before the digits.
+/// The blanks allowed before a number: ASCII white space only.
+fn trim_blanks(arg: &str) -> &str {
+    arg.trim_start_matches(|c| matches!(c, ' ' | '\t'..='\r'))
+}
+
+/// Parse an integer like procps-ng does: blanks and a sign are accepted before
+/// the digits.
 fn parse_number(arg: &str) -> UResult<i64> {
-    let trimmed = arg.trim_start_matches(|c| matches!(c, ' ' | '\t'..='\r'));
+    let trimmed = trim_blanks(arg);
     let unsigned = trimmed.strip_prefix(['+', '-']).unwrap_or(trimmed);
     if unsigned.is_empty() || !unsigned.bytes().all(|b| b.is_ascii_digit()) {
         return Err(USimpleError::new(
