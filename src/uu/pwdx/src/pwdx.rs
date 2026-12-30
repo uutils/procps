@@ -34,24 +34,21 @@ pub fn uumain(args: impl uucore::Args) -> UResult<()> {
         // procps-ng reads /proc/<arg>/cwd literally, so only the canonical
         // spelling of an existing pid (no sign, blanks or leading zeros) can
         // match.
-        let pid = match number.parse::<u32>() {
-            Ok(pid) if pid <= i32::MAX as u32 && pid.to_string() == number => {
-                Pid::from(pid as usize)
-            }
-            _ => {
-                set_exit_code(1);
-                eprintln!("{pid_str}: No such process");
-                continue;
-            }
-        };
+        let pid = number
+            .parse::<i32>()
+            .ok()
+            .filter(|pid| pid.to_string() == number)
+            .map(|pid| Pid::from(pid as usize));
 
         // Read only this process, and only its working directory.
-        sys.refresh_processes_specifics(
-            ProcessesToUpdate::Some(&[pid]),
-            true,
-            ProcessRefreshKind::nothing().with_cwd(UpdateKind::Always),
-        );
-        match sys.process(pid) {
+        if let Some(pid) = pid {
+            sys.refresh_processes_specifics(
+                ProcessesToUpdate::Some(&[pid]),
+                true,
+                ProcessRefreshKind::nothing().with_cwd(UpdateKind::Always),
+            );
+        }
+        match pid.and_then(|pid| sys.process(pid)) {
             Some(process) => match process.cwd() {
                 Some(cwd) => println!("{pid_str}: {}", cwd.display()),
                 None => {

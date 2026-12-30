@@ -151,8 +151,22 @@ fn test_pid_must_be_spelled_canonically() {
 }
 
 #[test]
-fn test_unicode_space_is_not_a_blank() {
-    // strtol() only skips ASCII blanks.
+#[cfg(target_os = "linux")]
+fn test_args_after_a_non_canonical_pid_are_processed() {
+    let pid = process::id();
+
+    new_ucmd!()
+        .args(&["+1", &pid.to_string()])
+        .fails()
+        .code_is(1)
+        .stdout_matches(&Regex::new(&format!("^{pid}: .+\n$")).unwrap())
+        .stderr_is("+1: No such process\n");
+}
+
+#[test]
+fn test_not_a_number_is_an_invalid_pid() {
+    // A Unicode space is not skipped like the ASCII blanks are, and the last
+    // value overflows.
     for arg in ["\u{3000}1", "++1", "99999999999999999999"] {
         new_ucmd!()
             .arg(arg)
