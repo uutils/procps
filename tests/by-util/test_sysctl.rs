@@ -230,6 +230,14 @@ mod linux {
                 .args(&["-N", "vm.drop_caches"])
                 .succeeds()
                 .no_output();
+            // Listings of a directory leave it out too
+            for args in [&["vm"][..], &["-N", "vm"]] {
+                new_ucmd!()
+                    .args(args)
+                    .run()
+                    .stdout_contains("vm.swappiness")
+                    .stdout_does_not_contain("vm.drop_caches");
+            }
         }
     }
 

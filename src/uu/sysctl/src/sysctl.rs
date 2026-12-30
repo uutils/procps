@@ -125,6 +125,14 @@ mod linux {
             .collect()
     }
 
+    /// Like procps-ng, a key that cannot be read by its owner, such as
+    /// vm.drop_caches, is skipped without a word.
+    pub fn is_write_only(var: &str) -> bool {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::metadata(variable_path(var))
+            .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o400 == 0)
+    }
+
     pub fn handle_one_arg(
         var_or_assignment: &str,
         quiet: bool,
@@ -141,13 +149,8 @@ mod linux {
                 Ok(Some((var, value_to_set.to_string())))
             }
         } else {
-            // Like procps-ng, a key that cannot be read by its owner, such as
-            // vm.drop_caches, is skipped without a word.
-            if let Ok(metadata) = std::fs::metadata(variable_path(&var)) {
-                use std::os::unix::fs::PermissionsExt;
-                if metadata.is_file() && metadata.permissions().mode() & 0o400 == 0 {
-                    return Ok(None);
-                }
+            if is_write_only(&var) {
+                return Ok(None);
             }
             let value = get_sysctl(&var)
                 .map_err(|e| e.map_err_context(|| format!("error reading key '{var}'")))?;
@@ -212,7 +215,10 @@ pub fn uumain(args: impl uucore::Args) -> UResult<()> {
                 {
                     for var in dir_vars {
                         if names {
-                            println!("{}", normalize_var(&var));
+                            let var = normalize_var(&var);
+                            if !is_write_only(&var) {
+                                println!("{var}");
+                            }
                         } else {
                             print_one_arg(&var, &matches);
                         }
