@@ -22,6 +22,8 @@ use uucore::error::{UResult, USimpleError};
 use crate::process::{walk_process, walk_threads, Namespace, ProcessInformation, Teletype};
 
 pub struct Settings {
+    /// The pattern as given, `regex` anchors it with -x.
+    pub pattern: String,
     pub regex: Regex,
 
     pub exact: bool,
@@ -53,12 +55,20 @@ pub struct Settings {
 
 pub fn get_match_settings(matches: &ArgMatches) -> UResult<Settings> {
     let pattern = try_get_pattern_from(matches)?;
-    let regex = RegexBuilder::new(&pattern)
-        .case_insensitive(matches.get_flag("ignore-case"))
-        .build()
-        .map_err(|e| USimpleError::new(2, e.to_string()))?;
+    let build_regex = |pattern: &str| {
+        RegexBuilder::new(pattern)
+            .case_insensitive(matches.get_flag("ignore-case"))
+            .build()
+            .map_err(|e| USimpleError::new(2, e.to_string()))
+    };
+    let mut regex = build_regex(&pattern)?;
+    if matches.get_flag("exact") && matches.contains_id("pattern") {
+        // "a)|(b" is only valid inside the group, the line above refuses it.
+        regex = build_regex(&format!("^({pattern})$"))?;
+    }
 
     let settings = Settings {
+        pattern,
         regex,
         exact: matches.get_flag("exact"),
         full: matches.get_flag("full"),
@@ -152,22 +162,8 @@ pub fn get_match_settings(matches: &ArgMatches) -> UResult<Settings> {
 pub fn find_matching_pids(settings: &Settings) -> UResult<Vec<ProcessInformation>> {
     let mut pids = collect_matched_pids(settings)?;
 
-    let is_long_match = if settings.exact {
-        let pattern = settings.regex.as_str();
-        pattern
-            .strip_prefix("^(")
-            .and_then(|pattern| pattern.strip_suffix(")$"))
-            .unwrap_or(pattern)
-            .trim_start_matches('^')
-            .trim_matches('$')
-            .len()
-            > 15
-    } else {
-        settings.regex.as_str().len() > 15
-    };
-
     if pids.is_empty() {
-        if !settings.full && is_long_match {
+        if !settings.full && settings.pattern.len() > 15 {
             let msg = format!("pattern that searches for process name longer than 15 characters will result in zero matches\n\
                             Try `{} -f' option to match against the complete command line.", uucore::util_name());
             return Err(USimpleError::new(1, msg));
@@ -195,14 +191,6 @@ fn try_get_pattern_from(matches: &ArgMatches) -> UResult<String> {
         }
         Some(mut patterns) => patterns.next().unwrap(),
         None => return Ok(String::new()),
-    };
-
-    let pattern = if matches.get_flag("exact") {
-        // "a)|(b" is not valid on its own, but it would be inside the group.
-        Regex::new(pattern).map_err(|e| USimpleError::new(2, e.to_string()))?;
-        &format!("^({pattern})$")
-    } else {
-        pattern
     };
 
     Ok(pattern.clone())

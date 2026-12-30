@@ -833,13 +833,19 @@ fn test_exact_alternation() {
         assert!(result.stdout_str().lines().any(|line| line == pid));
     }
 
-    for pattern in ["slee|NOMATCH", "NOMATCH|leep", "^slee|leep$"] {
+    for pattern in ["slee|NOMATCH", "NOMATCH|leep", "^slee|leep$", "NOMATCH|"] {
         new_ucmd!()
             .args(&["--parent", &parent, "--exact", pattern])
             .fails()
             .code_is(1)
             .no_output();
     }
+
+    // Without a pattern there is nothing to anchor
+    let result = new_ucmd!()
+        .args(&["--parent", &parent, "--exact"])
+        .succeeds();
+    assert!(result.stdout_str().lines().any(|line| line == pid));
 
     child.kill().unwrap();
     child.wait().unwrap();
