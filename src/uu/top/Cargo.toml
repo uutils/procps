@@ -17,7 +17,6 @@ workspace = true
 bytesize = { workspace = true }
 clap = { workspace = true }
 crossterm = { workspace = true }
-nix = { workspace = true }
 ratatui = { workspace = true, features = ["crossterm"] }
 rustix = { workspace = true }
 sysinfo = { workspace = true }

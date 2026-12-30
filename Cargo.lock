@@ -2742,7 +2742,6 @@ dependencies = [
  "bytesize",
  "clap",
  "crossterm",
- "nix 0.31.3",
  "pkg-config",
  "ratatui",
  "rustix",
