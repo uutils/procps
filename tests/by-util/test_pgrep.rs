@@ -63,6 +63,16 @@ fn test_invalid_arg() {
 }
 
 #[test]
+fn test_invalid_value() {
+    new_ucmd!()
+        .args(&["-P", "abc"])
+        .fails()
+        .code_is(2)
+        .no_stdout()
+        .stderr_contains("invalid digit");
+}
+
+#[test]
 fn test_help() {
     new_ucmd!().arg("--help").succeeds();
 }

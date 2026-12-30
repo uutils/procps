@@ -8,7 +8,7 @@ pub mod process;
 pub mod process_matcher;
 
 use clap::{arg, crate_version, Command};
-use uucore::error::{ExitCode, UResult};
+use uucore::error::UResult;
 
 /// # Conceptual model of `pgrep`
 ///
@@ -24,15 +24,7 @@ use uucore::error::{ExitCode, UResult};
 /// Last, `pgrep` will construct output format from arguments, and print the processed result.
 #[uucore::main]
 pub fn uumain(args: impl uucore::Args) -> UResult<()> {
-    let matches = match uu_app().try_get_matches_from(args) {
-        Ok(matches) => matches,
-        Err(err) if err.exit_code() == 0 => return Err(err.into()),
-        Err(err) => {
-            // procps-ng exits with 2 on a usage error
-            err.print()?;
-            return Err(ExitCode::new(2));
-        }
-    };
+    let matches = process_matcher::try_get_matches(uu_app(), args)?;
     let mut settings = process_matcher::get_match_settings(&matches)?;
     settings.threads = matches.get_flag("lightweight");
 

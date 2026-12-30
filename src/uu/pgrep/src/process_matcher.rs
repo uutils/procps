@@ -5,10 +5,11 @@
 
 // Common process matcher logic shared by pgrep, pkill and pidwait
 
+use std::ffi::OsString;
 use std::hash::Hash;
 use std::{collections::HashSet, io};
 
-use clap::{arg, Arg, ArgAction, ArgMatches};
+use clap::{arg, Arg, ArgAction, ArgMatches, Command};
 use regex::Regex;
 #[cfg(unix)]
 use uucore::{
@@ -17,7 +18,7 @@ use uucore::{
     signals::signal_by_name_or_value,
 };
 
-use uucore::error::{UResult, USimpleError};
+use uucore::error::{ExitCode, UResult, USimpleError};
 
 use crate::process::{walk_process, walk_threads, Namespace, ProcessInformation, Teletype};
 
@@ -50,6 +51,24 @@ pub struct Settings {
     pub pidfile: Option<String>,
     pub logpidfile: bool,
     pub ignore_ancestors: bool,
+}
+
+/// Parses the command line of pgrep, pkill and pidwait. Like procps-ng, a usage
+/// error exits with 2, as 1 means that no process matched.
+pub fn try_get_matches<I, T>(cmd: Command, args: I) -> UResult<ArgMatches>
+where
+    I: IntoIterator<Item = T>,
+    T: Into<OsString> + Clone,
+{
+    match cmd.try_get_matches_from(args) {
+        Ok(matches) => Ok(matches),
+        // --help and --version
+        Err(err) if err.exit_code() == 0 => Err(err.into()),
+        Err(err) => {
+            err.print()?;
+            Err(ExitCode::new(2))
+        }
+    }
 }
 
 pub fn get_match_settings(matches: &ArgMatches) -> UResult<Settings> {
