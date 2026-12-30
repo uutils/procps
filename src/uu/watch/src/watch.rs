@@ -5,12 +5,12 @@
 
 use clap::crate_version;
 use clap::{Arg, ArgAction, Command};
-use std::io::{stderr, stdout, Error, ErrorKind, Write};
+use std::io::{stderr, stdout, Write};
 use std::num::ParseIntError;
 use std::process::{Command as SystemCommand, Stdio};
 use std::thread::sleep;
 use std::time::Duration;
-use uucore::error::{ExitCode, UResult, USimpleError};
+use uucore::error::{ExitCode, UError, UResult, USimpleError};
 
 fn parse_interval(input: &str) -> Result<Duration, ParseIntError> {
     // Find index where to split string into seconds and nanos
@@ -54,6 +54,14 @@ fn parse_interval(input: &str) -> Result<Duration, ParseIntError> {
     Ok(std::cmp::max(duration, Duration::from_millis(100)))
 }
 
+/// The error for an option value that is not a number.
+fn parse_error(input: &str) -> Box<dyn UError> {
+    USimpleError::new(
+        1,
+        format!("failed to parse argument: '{input}': Invalid argument"),
+    )
+}
+
 #[uucore::main]
 pub fn uumain(args: impl uucore::Args) -> UResult<()> {
     let matches = uu_app().try_get_matches_from(args)?;
@@ -66,29 +74,13 @@ pub fn uumain(args: impl uucore::Args) -> UResult<()> {
     let beep = matches.get_flag("beep");
     let errexit = matches.get_flag("errexit");
     let chgexit = matches.get_flag("chgexit");
-    let equexit = match matches.get_one::<String>("equexit") {
-        None => None,
-        Some(input) => match input.parse::<u64>() {
-            Ok(cycles) => Some(cycles),
-            Err(_) => {
-                return Err(USimpleError::new(
-                    1,
-                    format!("failed to parse argument: '{input}': Invalid argument"),
-                ));
-            }
-        },
-    };
+    let equexit = matches
+        .get_one::<String>("equexit")
+        .map(|input| input.parse::<u64>().map_err(|_| parse_error(input)))
+        .transpose()?;
     let interval = match matches.get_one::<String>("interval") {
         None => Duration::from_secs(2),
-        Some(input) => match parse_interval(input) {
-            Ok(interval) => interval,
-            Err(_) => {
-                return Err(Box::from(Error::new(
-                    ErrorKind::InvalidInput,
-                    format!("watch: failed to parse argument: '{input}': Invalid argument"),
-                )));
-            }
-        },
+        Some(input) => parse_interval(input).map_err(|_| parse_error(input))?,
     };
 
     // Like GNU watch, the words of the command are joined with spaces and

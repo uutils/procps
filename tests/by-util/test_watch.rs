@@ -182,11 +182,42 @@ fn test_errexit_stops_with_status_8() {
 #[cfg(unix)]
 #[test]
 fn test_chgexit_stops_when_the_output_changes() {
-    // The shell prints a new number each time, so the second run differs.
+    // The file grows by one line each run, so the second run differs.
     new_ucmd!()
-        .args(&["-g", "-n", "0.1", "date +%N"])
+        .args(&["-g", "-n", "0.1", "echo x >> runs; wc -l < runs"])
         .succeeds()
-        .stdout_matches(&regex::Regex::new(r"^\d+\n\d+\n$").unwrap());
+        .stdout_matches(&regex::Regex::new(r"^\s*1\n\s*2\n$").unwrap());
+}
+
+#[cfg(unix)]
+#[test]
+fn test_stderr_output_is_printed_and_compared() {
+    new_ucmd!()
+        .args(&["-q", "1", "-n", "0.1", "echo same >&2"])
+        .succeeds()
+        .no_stdout()
+        .stderr_is("same\nsame\n");
+    new_ucmd!()
+        .args(&["-g", "-n", "0.1", "echo x >> runs; wc -l < runs >&2"])
+        .succeeds()
+        .no_stdout()
+        .stderr_matches(&regex::Regex::new(r"^\s*1\n\s*2\n$").unwrap());
+}
+
+#[cfg(unix)]
+#[test]
+fn test_beep_only_on_failure() {
+    for flag in ["-b", "--beep"] {
+        new_ucmd!()
+            .args(&[flag, "-e", "exit 3"])
+            .fails()
+            .code_is(8)
+            .stdout_is("\x07");
+    }
+    new_ucmd!()
+        .args(&["-b", "-q", "0", TRUE_CMD])
+        .succeeds()
+        .no_stdout();
 }
 
 #[cfg(unix)]
@@ -207,10 +238,12 @@ fn test_equexit_stops_after_unchanged_cycles() {
 }
 
 #[test]
-fn test_invalid_equexit() {
-    new_ucmd!()
-        .args(&["-q", "x", TRUE_CMD])
-        .fails()
-        .code_is(1)
-        .stderr_is("watch: failed to parse argument: 'x': Invalid argument\n");
+fn test_invalid_equexit_and_interval() {
+    for flag in ["-q", "-n"] {
+        new_ucmd!()
+            .args(&[flag, "x", TRUE_CMD])
+            .fails()
+            .code_is(1)
+            .stderr_is("watch: failed to parse argument: 'x': Invalid argument\n");
+    }
 }
