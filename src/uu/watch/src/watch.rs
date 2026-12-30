@@ -297,6 +297,14 @@ mod parse_interval_tests {
     }
 
     #[test]
+    fn test_negative_interval() {
+        for input in ["-1", "-0.5"] {
+            assert_eq!(Ok(Duration::from_millis(100)), parse_interval(input));
+        }
+        assert!(parse_interval("-").is_err());
+    }
+
+    #[test]
     fn test_minimum_seconds() {
         let interval = parse_interval("0");
         assert_eq!(Ok(Duration::from_millis(100)), interval);
