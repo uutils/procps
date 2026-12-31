@@ -114,11 +114,20 @@ fn test_forks_wins_over_other_modes() {
     for args in [
         &["-s", "-f"][..],
         &["-f", "-d"],
+        &["-m", "-f"],
         &["-D", "-f"],
         &["-p", "sda", "-f"],
     ] {
         new_ucmd!().args(args).succeeds().stdout_contains("forks");
     }
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn test_negative_count_runs_forever() {
+    let mut child = new_ucmd!().args(&["1", "--", "-1"]).run_no_wait();
+    child.make_assertion_with_delay(2500).is_alive();
+    child.kill();
 }
 
 #[test]
