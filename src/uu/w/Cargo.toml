@@ -18,6 +18,11 @@ uucore = { workspace = true, features = ["utmpx", "uptime", "libc"] }
 clap = { workspace = true }
 jiff = { workspace = true }
 
+uu_pgrep = { path = "../pgrep" }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
 [lib]
 path = "src/w.rs"
 
