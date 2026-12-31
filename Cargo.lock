@@ -158,16 +158,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "95832e849adfb21180ccb6826a99da14e5d266ae5c2e668e1602cf234f153797"
 
 [[package]]
-name = "byteorder"
-version = "1.5.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1fd0f2584146f6f2ef48085050886acf353beff7305ebd1ae69500e27c67f64b"
-
-[[package]]
 name = "bytesize"
-version = "2.7.0"
+version = "2.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7354288c522e7e980fafd2075d63d1285794c3a6a16cdd492f189ea406e5f18b"
+checksum = "91f31660ea130ce1816a0025f078cc9805aa40e6d4bf9e6f464effaea7c4c6fc"
 
 [[package]]
 name = "castaway"
@@ -381,9 +375,9 @@ dependencies = [
 
 [[package]]
 name = "ctor"
-version = "1.0.14"
+version = "1.0.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ea691ed9f36489d087419b8b2ba3ef27d89621380b4178c73e2445a379e4e0f4"
+checksum = "634fddd2efdd9320b175eef51a91fa8c787e76f8f848024daf372cf4fd286392"
 dependencies = [
  "link-section",
  "linktime-proc-macro",
@@ -681,7 +675,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "54f0d287c53ffd184d04d8677f590f4ac5379785529e5e08b1c8083acdd5c198"
 dependencies = [
  "memchr",
- "thiserror 2.0.21",
+ "thiserror 2.0.28",
 ]
 
 [[package]]
@@ -1122,7 +1116,7 @@ checksum = "bde5057d6143cc94e861d90f591b9303d6716c6b9602309150bd068853c10899"
 dependencies = [
  "hashbrown 0.16.1",
  "portable-atomic",
- "thiserror 2.0.21",
+ "thiserror 2.0.28",
 ]
 
 [[package]]
@@ -1139,9 +1133,9 @@ checksum = "bbd2bcb4c963f2ddae06a2efc7e9f3591312473c50c6685e1f298068316e66fe"
 
 [[package]]
 name = "libc"
-version = "0.2.191"
+version = "0.2.192"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
+checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
 
 [[package]]
 name = "libm"
@@ -1169,9 +1163,9 @@ dependencies = [
 
 [[package]]
 name = "link-section"
-version = "0.19.4"
+version = "0.19.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4d9aae57673c1a235149777a74d152f3210ebd3e3b13346d2cdb6809e566bd3c"
+checksum = "91d3c7928816ab9ebef4682f0ade7e64c74f0ecd50428cef4eeaa5aa62155307"
 
 [[package]]
 name = "linktime-proc-macro"
@@ -1720,7 +1714,7 @@ dependencies = [
  "phf 0.14.0",
  "phf_codegen 0.14.0",
  "pretty_assertions",
- "rand 0.10.4",
+ "rand 0.10.5",
  "regex",
  "rlimit 0.12.0",
  "rustix",
@@ -1745,7 +1739,7 @@ dependencies = [
  "uu_vmstat",
  "uu_w",
  "uu_watch",
- "uucore 0.12.0",
+ "uucore",
  "uutests",
  "xattr",
 ]
@@ -1782,9 +1776,9 @@ dependencies = [
 
 [[package]]
 name = "rand"
-version = "0.10.4"
+version = "0.10.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8f6fa277c67e6ea590466f04c3fe82cb509f0864fe470643e5570de9514a9b11"
+checksum = "c3c39e495a89562f371647a166266ac5e2e5e1734a9961edbf41222eab2697d7"
 dependencies = [
  "chacha20",
  "getrandom 0.4.3",
@@ -1835,7 +1829,7 @@ dependencies = [
  "palette",
  "serde",
  "strum",
- "thiserror 2.0.21",
+ "thiserror 2.0.28",
  "unicode-segmentation",
  "unicode-truncate",
  "unicode-width 0.2.2",
@@ -1932,7 +1926,7 @@ checksum = "a4e608c6638b9c18977b00b475ac1f28d14e84b27d8d42f70e0bf1e3dec127ac"
 dependencies = [
  "getrandom 0.2.17",
  "libredox",
- "thiserror 2.0.21",
+ "thiserror 2.0.28",
 ]
 
 [[package]]
@@ -2005,15 +1999,15 @@ dependencies = [
 
 [[package]]
 name = "rustix"
-version = "1.1.6"
+version = "1.1.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e5e76742e5294153d4dde1207dbec5bdd81eef6fabdc0d2118babadabfd858aa"
+checksum = "78fc28619c8989d5a51b5e9d2aa50debdfbb0ede0659b117f31a1bf800072f51"
 dependencies = [
  "bitflags 2.13.1",
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -2272,7 +2266,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.4.3",
+ "getrandom 0.3.4",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",
@@ -2398,11 +2392,11 @@ dependencies = [
 
 [[package]]
 name = "thiserror"
-version = "2.0.21"
+version = "2.0.28"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "09e52cb86a36cede5cb101bf8908837b3e4c6e5e59fe7fd85c23fb56200d189e"
+checksum = "4dc5c747d4823c24c0773989248e657999da4f3e6eba09d54d797c5f3f74dced"
 dependencies = [
- "thiserror-impl 2.0.21",
+ "thiserror-impl 2.0.28",
 ]
 
 [[package]]
@@ -2418,13 +2412,14 @@ dependencies = [
 
 [[package]]
 name = "thiserror-impl"
-version = "2.0.21"
+version = "2.0.28"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fe5197923287db20a58125f0bc85c062f7f2c892de97b18c356f9efb14b28524"
+checksum = "285a655135c72c8fd80c76908cedb9aeff76faef0b3dc113efee16578a50aa0d"
 dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.3",
+ "unicode-ident",
 ]
 
 [[package]]
@@ -2567,13 +2562,13 @@ checksum = "3a3b425286980a367278453f3b6d28cdcb134b574e5a35824a6ff5eebad50bb6"
 
 [[package]]
 name = "utmp-classic"
-version = "0.1.6"
+version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e24c654e19afaa6b8f3877ece5d3bed849c2719c56f6752b18ca7da4fcc6e85a"
+checksum = "db5a80feb3b4d6ca5e7f2075904e6ef26d335a888f28c453f94efafbc9d0e5cb"
 dependencies = [
  "cfg-if",
  "libc",
- "thiserror 1.0.69",
+ "thiserror 2.0.28",
  "time",
  "utmp-classic-raw",
  "zerocopy",
@@ -2581,9 +2576,9 @@ dependencies = [
 
 [[package]]
 name = "utmp-classic-raw"
-version = "0.1.3"
+version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "22c226537a3d6e01c440c1926ca0256dbee2d19b2229ede6fc4863a6493dd831"
+checksum = "52463619959caa531fb5da45898e646000bb38ba133b31d67141e47e17e56147"
 dependencies = [
  "cfg-if",
  "zerocopy",
@@ -2596,7 +2591,7 @@ dependencies = [
  "bytesize",
  "clap",
  "sysinfo",
- "uucore 0.12.0",
+ "uucore",
  "windows 0.101.0",
 ]
 
@@ -2607,7 +2602,7 @@ dependencies = [
  "clap",
  "jiff 1.1.1",
  "tempfile",
- "uucore 0.12.0",
+ "uucore",
 ]
 
 [[package]]
@@ -2617,7 +2612,7 @@ dependencies = [
  "clap",
  "regex",
  "rustix",
- "uucore 0.12.0",
+ "uucore",
  "walkdir",
 ]
 
@@ -2628,7 +2623,7 @@ dependencies = [
  "clap",
  "rustix",
  "uu_pgrep",
- "uucore 0.12.0",
+ "uucore",
 ]
 
 [[package]]
@@ -2639,7 +2634,7 @@ dependencies = [
  "regex",
  "rustix",
  "uu_pgrep",
- "uucore 0.12.0",
+ "uucore",
  "windows-sys 0.101.0",
 ]
 
@@ -2651,7 +2646,7 @@ dependencies = [
  "regex",
  "rustix",
  "uu_pgrep",
- "uucore 0.12.0",
+ "uucore",
  "walkdir",
 ]
 
@@ -2661,7 +2656,7 @@ version = "0.0.1"
 dependencies = [
  "clap",
  "dirs",
- "uucore 0.12.0",
+ "uucore",
 ]
 
 [[package]]
@@ -2672,7 +2667,7 @@ dependencies = [
  "prettytable-rs",
  "rustix",
  "uu_pgrep",
- "uucore 0.12.0",
+ "uucore",
 ]
 
 [[package]]
@@ -2681,7 +2676,7 @@ version = "0.0.1"
 dependencies = [
  "clap",
  "sysinfo",
- "uucore 0.12.0",
+ "uucore",
 ]
 
 [[package]]
@@ -2691,7 +2686,7 @@ dependencies = [
  "clap",
  "nix 0.31.3",
  "uu_snice",
- "uucore 0.12.0",
+ "uucore",
 ]
 
 [[package]]
@@ -2699,7 +2694,7 @@ name = "uu_slabtop"
 version = "0.0.1"
 dependencies = [
  "clap",
- "uucore 0.12.0",
+ "uucore",
 ]
 
 [[package]]
@@ -2710,9 +2705,9 @@ dependencies = [
  "prettytable-rs",
  "rustix",
  "sysinfo",
- "thiserror 2.0.21",
+ "thiserror 2.0.28",
  "uu_pgrep",
- "uucore 0.12.0",
+ "uucore",
 ]
 
 [[package]]
@@ -2721,7 +2716,7 @@ version = "0.0.1"
 dependencies = [
  "clap",
  "sysinfo",
- "uucore 0.12.0",
+ "uucore",
  "walkdir",
 ]
 
@@ -2732,7 +2727,7 @@ dependencies = [
  "clap",
  "crossterm",
  "ratatui",
- "uucore 0.12.0",
+ "uucore",
 ]
 
 [[package]]
@@ -2749,7 +2744,7 @@ dependencies = [
  "sysinfo",
  "uu_vmstat",
  "uu_w",
- "uucore 0.12.0",
+ "uucore",
  "windows-sys 0.101.0",
 ]
 
@@ -2762,7 +2757,7 @@ dependencies = [
  "jiff 1.1.1",
  "terminal_size",
  "uu_slabtop",
- "uucore 0.12.0",
+ "uucore",
 ]
 
 [[package]]
@@ -2771,7 +2766,7 @@ version = "0.0.1"
 dependencies = [
  "clap",
  "jiff 1.1.1",
- "uucore 0.12.0",
+ "uucore",
 ]
 
 [[package]]
@@ -2779,33 +2774,7 @@ name = "uu_watch"
 version = "0.0.1"
 dependencies = [
  "clap",
- "uucore 0.12.0",
-]
-
-[[package]]
-name = "uucore"
-version = "0.12.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f24a5910ebbf2c0baf486a9125705f8e026a8f7741a3ea8cf5eca3c9257c9bdf"
-dependencies = [
- "clap",
- "dns-lookup",
- "fluent",
- "fluent-syntax",
- "jiff 0.2.46",
- "libc",
- "nix 0.31.3",
- "os_display",
- "rustc-hash",
- "rustix",
- "thiserror 2.0.21",
- "time",
- "unic-langid",
- "unicode-width 0.2.2",
- "utmp-classic",
- "uucore_procs 0.12.0",
- "wild",
- "windows-sys 0.61.2",
+ "uucore",
 ]
 
 [[package]]
@@ -2826,23 +2795,14 @@ dependencies = [
  "os_display",
  "rustc-hash",
  "rustix",
- "thiserror 2.0.21",
+ "thiserror 2.0.28",
  "time",
  "unic-langid",
  "unicode-width 0.2.2",
- "uucore_procs 0.13.0",
+ "utmp-classic",
+ "uucore_procs",
  "wild",
  "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "uucore_procs"
-version = "0.12.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "50aa1f3bba55168888ae6f1f2714ce58897d8020d742d21f474f01e86468fedd"
-dependencies = [
- "proc-macro2",
- "quote",
 ]
 
 [[package]]
@@ -2877,12 +2837,12 @@ dependencies = [
  "libc",
  "nix 0.31.3",
  "pretty_assertions",
- "rand 0.10.4",
+ "rand 0.10.5",
  "regex",
  "rlimit 0.11.0",
  "rustix",
  "tempfile",
- "uucore 0.13.0",
+ "uucore",
  "uutests_procs",
  "xattr",
 ]
@@ -2915,9 +2875,9 @@ dependencies = [
 
 [[package]]
 name = "walkdir"
-version = "3.1.0"
+version = "3.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6897e18abc193f58aec41069822e567ed64bd0a906f9fcf8165cc6e64c0f4ed7"
+checksum = "d99cfc326f8bdfc7d9b8db9c2f02873a493eb56853f75a568893b4a9eaa843c2"
 dependencies = [
  "cc",
  "libc",
@@ -3408,19 +3368,18 @@ dependencies = [
 
 [[package]]
 name = "zerocopy"
-version = "0.7.35"
+version = "0.8.64"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1b9b4fd18abc82b8136838da5d50bae7bdea537c574d8dc1a34ed098d6c166f0"
+checksum = "ed43f3060383c64b000f3c630550aebdfa9d3b76d48de32390483dd2cc7e0865"
 dependencies = [
- "byteorder",
  "zerocopy-derive",
 ]
 
 [[package]]
 name = "zerocopy-derive"
-version = "0.7.35"
+version = "0.8.64"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fa4f8080344d4671fb4e831a13ad1e68092748387dfc4f55e356242fae12ce3e"
+checksum = "a5cbd820fe3e35fb38c83b6dc7e6b1618bc46e0cd10073ae94e8d52dc468d8b9"
 dependencies = [
  "proc-macro2",
  "quote",
