@@ -169,6 +169,33 @@ mod linux {
     }
 
     #[test]
+    fn test_deprecated_variables_are_left_out_of_listings() {
+        if !std::path::Path::new("/proc/sys/net/ipv4/neigh/lo/retrans_time").exists() {
+            println!("Test skipped; /proc/sys/net/ipv4/neigh/lo/retrans_time does not exist");
+            return;
+        }
+        for args in [&["-a"][..], &["net.ipv4.neigh.lo"]] {
+            new_ucmd!()
+                .args(args)
+                .run()
+                .stdout_contains("net.ipv4.neigh.lo.retrans_time_ms = ")
+                .stdout_does_not_contain("net.ipv4.neigh.lo.retrans_time = ")
+                .stdout_does_not_contain("net.ipv4.neigh.lo.base_reachable_time = ");
+            new_ucmd!()
+                .arg("--deprecated")
+                .args(args)
+                .run()
+                .stdout_contains("net.ipv4.neigh.lo.retrans_time = ")
+                .stdout_contains("net.ipv4.neigh.lo.base_reachable_time = ");
+        }
+        // A deprecated variable given by name is still shown.
+        new_ucmd!()
+            .args(&["-N", "net.ipv4.neigh.lo.retrans_time"])
+            .succeeds()
+            .stdout_is("net.ipv4.neigh.lo.retrans_time\n");
+    }
+
+    #[test]
     fn test_write_flag() {
         // -w is accepted for assignments; the write itself fails here as it
         // does without -w, and -e hides that error

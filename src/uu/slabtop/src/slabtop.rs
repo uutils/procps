@@ -21,8 +21,6 @@ pub fn uumain(args: impl uucore::Args) -> UResult<()> {
 
     let slabinfo = SlabInfo::new()?.sort(*sort_flag, false);
 
-    println!("{slabinfo:?}");
-
     if matches.get_flag("once") {
         output_header(&slabinfo);
         println!();
@@ -67,7 +65,6 @@ fn output_header(slabinfo: &SlabInfo) {
         percentage(slabinfo.total_active_slabs(), slabinfo.total_slabs(),)
     );
 
-    // TODO: I don't know the 'cache' meaning.
     println!(
         r" Active / Total Caches (% used)     : {} / {} ({:.1}%)",
         slabinfo.total_active_cache(),

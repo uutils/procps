@@ -194,6 +194,27 @@ fn test_code_mapping() {
 
 #[test]
 #[cfg(target_os = "linux")]
+fn test_user_defined_format_with_format_flag() {
+    let regex = Regex::new(r"\A +PID +PPID *\n *1 +0 *\n\z").unwrap();
+    for flag in ["-f", "-x"] {
+        new_ucmd!()
+            .args(&["-p", "1", flag, "-o", "pid,ppid"])
+            .succeeds()
+            .stdout_matches(&regex);
+    }
+
+    for flag in ["-F", "-j", "-l", "-P", "-s", "-u", "-v", "-X"] {
+        new_ucmd!()
+            .args(&["-p", "1", flag, "-o", "pid,ppid"])
+            .fails()
+            .code_is(1)
+            .no_stdout()
+            .stderr_contains("conflicting format options");
+    }
+}
+
+#[test]
+#[cfg(target_os = "linux")]
 fn test_no_headers_flags() {
     let regex = Regex::new("^ *PID +").unwrap();
     for flag in &["--no-headers", "--no-heading"] {
