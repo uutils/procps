@@ -467,7 +467,7 @@ fn process_flag_o_n(
 #[cfg(unix)]
 fn parse_signal_value(signal_name: &str) -> UResult<usize> {
     signal_by_name_or_value(signal_name)
-        .ok_or_else(|| USimpleError::new(1, format!("Unknown signal {}", signal_name.quote())))
+        .ok_or_else(|| USimpleError::new(2, format!("Unknown signal {}", signal_name.quote())))
 }
 
 #[cfg(not(unix))]

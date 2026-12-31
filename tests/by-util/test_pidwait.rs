@@ -11,6 +11,17 @@ fn test_invalid_arg() {
 }
 
 #[test]
+#[cfg(target_os = "linux")]
+fn test_invalid_signal() {
+    new_ucmd!()
+        .arg("--signal=foo")
+        .arg("NONEXISTENT")
+        .fails()
+        .code_is(2)
+        .stderr_contains("Unknown signal 'foo'");
+}
+
+#[test]
 fn test_non_matching_pattern() {
     new_ucmd!()
         .arg("THIS_PATTERN_DOES_NOT_MATCH")

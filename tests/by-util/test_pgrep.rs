@@ -449,6 +449,7 @@ fn test_invalid_signal() {
         .arg("--signal=foo")
         .arg("NONEXISTENT")
         .fails()
+        .code_is(2)
         .stderr_contains("Unknown signal 'foo'");
 }
 
