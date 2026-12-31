@@ -691,7 +691,8 @@ fn test_invalid_pid_operand() {
         .fails()
         .code_is(1)
         .stdout_is("")
-        .stderr_contains("invalid process id: abc");
+        .stderr_contains("invalid value 'abc'")
+        .stderr_contains("invalid process id");
 }
 
 #[test]
@@ -713,5 +714,6 @@ fn test_invalid_pid_operand_after_valid_one() {
         .args(&[pid.as_str(), "abc"])
         .fails()
         .code_is(1)
-        .stdout_is("");
+        .stdout_is("")
+        .stderr_contains("invalid process id");
 }
