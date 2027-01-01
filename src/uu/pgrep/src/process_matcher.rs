@@ -117,15 +117,19 @@ pub fn get_match_settings(matches: &ArgMatches) -> UResult<Settings> {
         ignore_ancestors: matches.get_flag("ignore-ancestors"),
     };
 
-    if settings.logpidfile && settings.pidfile.is_none() {
-        return Err(USimpleError::new(
+    let usage_error = |message: &str| {
+        USimpleError::new(
             2,
             format!(
-                "-L without -F makes no sense\n\
+                "{message}\n\
                  Try `{} --help' for more information.",
                 uucore::util_name()
             ),
-        ));
+        )
+    };
+
+    if settings.logpidfile && settings.pidfile.is_none() {
+        return Err(usage_error("-L without -F makes no sense"));
     }
 
     if !settings.newest
@@ -146,14 +150,7 @@ pub fn get_match_settings(matches: &ArgMatches) -> UResult<Settings> {
         && settings.pidfile.is_none()
         && pattern.is_empty()
     {
-        return Err(USimpleError::new(
-            2,
-            format!(
-                "no matching criteria specified\n\
-                 Try `{} --help' for more information.",
-                uucore::util_name()
-            ),
-        ));
+        return Err(usage_error("no matching criteria specified"));
     }
 
     Ok(settings)
