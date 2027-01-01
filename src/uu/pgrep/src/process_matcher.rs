@@ -26,7 +26,6 @@ pub struct Settings {
     pub pattern: String,
     pub regex: Regex,
 
-    pub exact: bool,
     pub full: bool,
     pub inverse: bool,
     pub newest: bool,
@@ -70,7 +69,6 @@ pub fn get_match_settings(matches: &ArgMatches) -> UResult<Settings> {
     let settings = Settings {
         pattern,
         regex,
-        exact: matches.get_flag("exact"),
         full: matches.get_flag("full"),
         inverse: matches.get_flag("inverse"),
         newest: matches.get_flag("newest"),
