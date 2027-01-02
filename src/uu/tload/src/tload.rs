@@ -8,10 +8,10 @@ use std::sync::{Arc, RwLock};
 use std::thread::{self, sleep};
 use std::time::Duration;
 
-use clap::{arg, crate_version, value_parser, ArgAction, ArgMatches, Command};
+use clap::{arg, crate_version, ArgAction, ArgMatches, Command};
 use crossterm::event::{self, KeyCode, KeyEvent, KeyModifiers};
 use tui::{LegacyTui, ModernTui};
-use uucore::error::UResult;
+use uucore::error::{UResult, USimpleError};
 
 mod tui;
 
@@ -60,21 +60,37 @@ struct Settings {
 }
 
 impl Settings {
-    fn new(matches: &ArgMatches) -> Settings {
-        Settings {
-            delay: matches.get_one("delay").cloned().unwrap(),
-            scale: matches.get_one("scale").cloned().unwrap(),
-            is_modern: matches.get_flag("modern"),
+    fn new(matches: &ArgMatches) -> UResult<Settings> {
+        let delay = parse_number(matches.get_one::<String>("delay").unwrap())?;
+        if delay <= 0 {
+            return Err(USimpleError::new(1, "delay must be positive integer"));
         }
+        if delay > i64::from(u32::MAX) {
+            return Err(USimpleError::new(1, "too large delay value"));
+        }
+        // Decimals and exponents are fine
+        let scale_arg = matches.get_one::<String>("scale").unwrap();
+        let scale = trim_blanks(scale_arg).parse::<f64>().map_err(|_| {
+            USimpleError::new(1, format!("failed to parse argument: '{scale_arg}'"))
+        })?;
+        if scale < 0.0 {
+            return Err(USimpleError::new(1, "scale cannot be negative"));
+        }
+        Ok(Settings {
+            delay: delay as u64,
+            scale: scale as usize,
+            is_modern: matches.get_flag("modern"),
+        })
     }
 }
 
 #[uucore::main]
 pub fn uumain(args: impl uucore::Args) -> UResult<()> {
     let matches = uu_app().try_get_matches_from(args)?;
-    let settings = Settings::new(&matches);
+    let settings = Settings::new(&matches)?;
 
-    let mut terminal = ratatui::init();
+    let mut terminal =
+        ratatui::try_init().map_err(|e| USimpleError::new(1, format!("can not open tty: {e}")))?;
 
     let data = {
         // Why 10240?
@@ -136,6 +152,30 @@ pub fn uumain(args: impl uucore::Args) -> UResult<()> {
     Ok(())
 }
 
+/// The blanks allowed before a number: ASCII white space only.
+fn trim_blanks(arg: &str) -> &str {
+    arg.trim_start_matches(|c| matches!(c, ' ' | '\t'..='\r'))
+}
+
+/// Parse an integer like procps-ng does: blanks and a sign are accepted before
+/// the digits.
+fn parse_number(arg: &str) -> UResult<i64> {
+    let trimmed = trim_blanks(arg);
+    let unsigned = trimmed.strip_prefix(['+', '-']).unwrap_or(trimmed);
+    if unsigned.is_empty() || !unsigned.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(USimpleError::new(
+            1,
+            format!("failed to parse argument: '{arg}'"),
+        ));
+    }
+    trimmed.parse::<i64>().map_err(|_| {
+        USimpleError::new(
+            1,
+            format!("failed to parse argument: '{arg}': Numerical result out of range"),
+        )
+    })
+}
+
 #[allow(clippy::cognitive_complexity)]
 pub fn uu_app() -> Command {
     Command::new(uucore::util_name())
@@ -145,13 +185,13 @@ pub fn uu_app() -> Command {
         .infer_long_args(true)
         .args([
             arg!(-d --delay     <secs>  "update delay in seconds")
-                .value_parser(value_parser!(u64))
+                .allow_hyphen_values(true)
                 .default_value("5")
                 .hide_default_value(true),
             arg!(-m --modern            "modern look").action(ArgAction::SetTrue),
             // TODO: Implement this arg
             arg!(-s --scale <num>       "vertical scale")
-                .value_parser(value_parser!(usize))
+                .allow_hyphen_values(true)
                 .default_value("5")
                 .hide_default_value(true),
         ])
