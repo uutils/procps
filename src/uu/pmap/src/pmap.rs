@@ -441,6 +441,15 @@ fn parse_address(address: &str, range: &str) -> UResult<u64> {
         .map_err(|_| USimpleError::new(1, format!("failed to parse argument: '{range}'")))
 }
 
+/// A pid_t is an i32, and procps-ng accepts neither zero nor a sign.
+fn parse_pid(pid: &str) -> Result<String, String> {
+    if pid.bytes().all(|b| b.is_ascii_digit()) && matches!(pid.parse::<i32>(), Ok(n) if n > 0) {
+        Ok(pid.to_string())
+    } else {
+        Err("invalid process id".to_string())
+    }
+}
+
 pub fn uu_app() -> Command {
     Command::new(env!("CARGO_PKG_NAME"))
         .version(crate_version!())
@@ -450,6 +459,7 @@ pub fn uu_app() -> Command {
         .arg(
             Arg::new(options::PID)
                 .help("Process ID")
+                .value_parser(parse_pid)
                 .required_unless_present_any(["create-rc", "create-rc-to"]) // Adjusted for -n, -N note
                 .action(ArgAction::Append)
                 .conflicts_with_all(["create-rc", "create-rc-to"]),
