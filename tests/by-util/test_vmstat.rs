@@ -25,6 +25,8 @@ fn test_conflict_arg() {
 #[test]
 fn test_invalid_number() {
     new_ucmd!().arg("-1").fails().code_is(1);
+    // the delay is only validated where vmstat reads /proc
+    #[cfg(target_os = "linux")]
     new_ucmd!().arg("0").fails().code_is(1);
 }
 
@@ -104,4 +106,61 @@ fn test_disk_sum() {
         .arg("-D")
         .succeeds()
         .stdout_contains("inprogress IO");
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn test_forks_wins_over_other_modes() {
+    for args in [
+        &["-s", "-f"][..],
+        &["-f", "-d"],
+        &["-m", "-f"],
+        &["-D", "-f"],
+        &["-p", "sda", "-f"],
+    ] {
+        // -s prints a forks line too, among others
+        let result = new_ucmd!().args(args).succeeds();
+        result.stdout_contains("forks");
+        assert_eq!(result.stdout_str().lines().count(), 1, "{args:?}");
+    }
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn test_negative_count_runs_forever() {
+    let mut child = new_ucmd!().args(&["1", "--", "-1"]).run_no_wait();
+    child.make_assertion_with_delay(2500).is_alive();
+    child.kill();
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn test_invalid_delay_and_count() {
+    for (args, msg) in [
+        (&["0"][..], "delay must be positive integer"),
+        (&["4294967296", "1"], "too large delay value"),
+        (&["abc"], "failed to parse argument: 'abc'"),
+        (&["1", "1.5"], "failed to parse argument: '1.5'"),
+        (
+            &["1", "99999999999999999999"],
+            "Numerical result out of range",
+        ),
+        (&["9223372036854775808"], "Numerical result out of range"),
+        (&["0", "x"], "delay must be positive integer"),
+        (&["-s", "0"], "delay must be positive integer"),
+        (&["-d", "4294967296"], "too large delay value"),
+    ] {
+        new_ucmd!()
+            .args(args)
+            .fails()
+            .code_is(1)
+            .no_stdout()
+            .stderr_contains(msg);
+    }
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn test_delay_with_blank_and_plus() {
+    new_ucmd!().args(&[" 1", "+1"]).succeeds();
 }
