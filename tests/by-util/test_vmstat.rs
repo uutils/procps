@@ -105,3 +105,40 @@ fn test_disk_sum() {
         .succeeds()
         .stdout_contains("inprogress IO");
 }
+
+#[test]
+#[cfg(target_os = "linux")]
+fn test_stats_unit() {
+    let meminfo = std::fs::read_to_string("/proc/meminfo").unwrap();
+    let total_kib: u64 = meminfo
+        .lines()
+        .find_map(|line| line.strip_prefix("MemTotal:"))
+        .and_then(|rest| rest.trim().trim_end_matches("kB").trim().parse().ok())
+        .unwrap();
+
+    for (unit, bytes) in [("k", 1000), ("K", 1024), ("m", 1_000_000), ("M", 1_048_576)] {
+        let expected = total_kib * 1024 / bytes;
+        let result = new_ucmd!().args(&["-s", "-S", unit]).succeeds();
+        let first = result.stdout_str().lines().next().unwrap();
+        let mut words = first.split_whitespace();
+        let total: u64 = words.next().unwrap().parse().unwrap();
+        // MemTotal does not change while the test runs.
+        assert_eq!(total, expected, "-S {unit}");
+        assert_eq!(words.next(), Some(unit));
+        result.stdout_contains(format!(" {unit} free swap\n"));
+        // Only the memory lines change unit.
+        result.stdout_contains(" K paged in\n");
+    }
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn test_invalid_unit_with_stats() {
+    for option in ["-s", "-d", "-D"] {
+        new_ucmd!()
+            .args(&[option, "-S", "x"])
+            .fails()
+            .code_is(1)
+            .stderr_contains("-S requires k, K, m or M");
+    }
+}

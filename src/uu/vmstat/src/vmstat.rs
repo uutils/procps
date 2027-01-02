@@ -30,22 +30,7 @@ pub fn uumain(args: impl uucore::Args) -> UResult<()> {
             .unwrap_or(0);
 
         if matches.get_flag("forks") {
-            return print_forks();
-        }
-        if matches.get_flag("slabs") {
-            return print_slabs(one_header, term_height);
-        }
-        if matches.get_flag("stats") {
-            return print_stats();
-        }
-        if matches.get_flag("disk") {
-            return print_disk(wide, one_header, term_height);
-        }
-        if matches.get_flag("disk-sum") {
-            return print_disk_sum();
-        }
-        if let Some(device) = matches.get_one::<String>("partition") {
-            return print_partition(device);
+            return print_forks(&matches);
         }
 
         // validate unit
@@ -56,6 +41,22 @@ pub fn uumain(args: impl uucore::Args) -> UResult<()> {
                     "-S requires k, K, m or M (default is KiB)",
                 ))?;
             }
+        }
+
+        if matches.get_flag("slabs") {
+            return print_slabs(one_header, term_height);
+        }
+        if matches.get_flag("stats") {
+            return print_stats(&matches);
+        }
+        if matches.get_flag("disk") {
+            return print_disk(wide, one_header, term_height);
+        }
+        if matches.get_flag("disk-sum") {
+            return print_disk_sum();
+        }
+        if let Some(device) = matches.get_one::<String>("partition") {
+            return print_partition(device);
         }
 
         let delay = matches.get_one::<u64>("delay");
@@ -92,8 +93,8 @@ pub fn uumain(args: impl uucore::Args) -> UResult<()> {
 }
 
 #[cfg(target_os = "linux")]
-fn print_forks() -> UResult<()> {
-    let data = get_stats();
+fn print_forks(matches: &ArgMatches) -> UResult<()> {
+    let data = get_stats(matches);
 
     let fork_data = data.last().unwrap();
     println!("{:>13} {}", fork_data.1, fork_data.0);
@@ -102,8 +103,8 @@ fn print_forks() -> UResult<()> {
 }
 
 #[cfg(target_os = "linux")]
-fn print_stats() -> UResult<()> {
-    let data = get_stats();
+fn print_stats(matches: &ArgMatches) -> UResult<()> {
+    let data = get_stats(matches);
 
     data.iter()
         .for_each(|(name, value)| println!("{value:>13} {name}"));
