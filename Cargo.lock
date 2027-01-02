@@ -2602,6 +2602,7 @@ dependencies = [
  "clap",
  "jiff 1.2.0",
  "tempfile",
+ "uu_free",
  "uucore",
 ]
 
