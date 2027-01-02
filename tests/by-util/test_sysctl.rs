@@ -221,6 +221,49 @@ mod linux {
             );
     }
 
+    #[test]
+    fn test_write_only_key_is_skipped() {
+        // vm.drop_caches is --w------- on every kernel that has it
+        if std::path::Path::new("/proc/sys/vm/drop_caches").exists() {
+            new_ucmd!().arg("vm.drop_caches").succeeds().no_output();
+            new_ucmd!()
+                .args(&["-N", "vm.drop_caches"])
+                .succeeds()
+                .no_output();
+            // Listings of a directory leave it out too
+            for args in [&["vm"][..], &["-N", "vm"]] {
+                new_ucmd!()
+                    .args(args)
+                    .run()
+                    .stdout_contains("vm.swappiness")
+                    .stdout_does_not_contain("vm.drop_caches");
+            }
+        }
+    }
+
+    #[test]
+    fn test_options_without_variables() {
+        for flag in ["-n", "-N", "-q", "-e"] {
+            new_ucmd!()
+                .arg(flag)
+                .fails()
+                .code_is(1)
+                .no_stdout()
+                .stderr_is(
+                    "sysctl: no variables specified\nTry `sysctl --help' for more information.\n",
+                );
+        }
+    }
+
+    #[test]
+    fn test_no_arguments_prints_usage_and_fails() {
+        new_ucmd!()
+            .fails()
+            .code_is(1)
+            .no_stdout()
+            .stderr_contains("Usage:");
+    }
+
     // procps-ng treats -o and -x as no-op flags (BSD compatibility), not options
     // that take a value. Without SetTrue, clap would consume the next operand.
     #[test]
