@@ -80,17 +80,25 @@ pub fn get_cpu_loads() -> Vec<uu_vmstat::CpuLoadRaw> {
 }
 
 pub fn get_memory() -> Memory {
-    let mem_info = uu_vmstat::Meminfo::current();
+    memory_from_meminfo(&uu_vmstat::Meminfo::current())
+}
+
+fn memory_from_meminfo(mem_info: &uu_vmstat::Meminfo) -> Memory {
+    let total = mem_info.mem_total.0;
+    let mut available = mem_info.mem_available.0;
+    if available == 0 || available > total {
+        available = mem_info.mem_free.0;
+    }
 
     Memory {
-        total: mem_info.mem_total.0,
+        total,
         free: mem_info.mem_free.0,
-        used: mem_info.mem_total.0 - mem_info.mem_free.0 - mem_info.buffers.0 - mem_info.cached.0,
-        buff_cache: mem_info.buffers.0 + mem_info.cached.0,
-        available: mem_info.mem_available.0,
+        used: total - available,
+        buff_cache: mem_info.buffers.0 + mem_info.cached.0 + mem_info.s_reclaimable.0,
+        available,
         total_swap: mem_info.swap_total.0,
         free_swap: mem_info.swap_free.0,
-        used_swap: mem_info.swap_total.0 - mem_info.swap_free.0,
+        used_swap: mem_info.swap_total.0.saturating_sub(mem_info.swap_free.0),
     }
 }
 
@@ -127,4 +135,51 @@ pub fn get_numa_nodes() -> HashMap<usize, Vec<usize>> {
         }
     }
     map
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn memory(mem_available: u64, swap_free: u64) -> Memory {
+        let meminfo = [
+            ("MemTotal", 16000),
+            ("MemFree", 4000),
+            ("MemAvailable", mem_available),
+            ("Buffers", 1000),
+            ("Cached", 3000),
+            ("SReclaimable", 2000),
+            ("SwapCached", 0),
+            ("Active", 0),
+            ("Inactive", 0),
+            ("SwapTotal", 1000),
+            ("SwapFree", swap_free),
+        ]
+        .map(|(name, kib)| (name.to_string(), format!("{kib} kB")));
+        memory_from_meminfo(&uu_vmstat::Meminfo::from_proc_map(&HashMap::from(meminfo)))
+    }
+
+    fn used_available_buff_cache(mem_available: u64) -> [u64; 3] {
+        let memory = memory(mem_available, 1000);
+        [memory.used, memory.available, memory.buff_cache].map(|bytes| bytes / 1024)
+    }
+
+    #[test]
+    fn test_reclaimable_slab_is_not_used_memory() {
+        assert_eq!(used_available_buff_cache(10000), [6000, 10000, 6000]);
+        assert_eq!(used_available_buff_cache(9000), [7000, 9000, 6000]);
+    }
+
+    #[test]
+    fn test_implausible_available_memory() {
+        assert_eq!(used_available_buff_cache(17000), [12000, 4000, 6000]);
+        assert_eq!(used_available_buff_cache(0), [12000, 4000, 6000]);
+    }
+
+    #[test]
+    fn test_used_swap() {
+        assert_eq!(memory(10000, 400).used_swap, 600 * 1024);
+        // Some containers report more free than total swap
+        assert_eq!(memory(10000, 1001).used_swap, 0);
+    }
 }
