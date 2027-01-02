@@ -32,7 +32,7 @@ pub fn uumain(args: impl uucore::Args) -> UResult<()> {
     #[cfg(unix)]
     handle_obsolete(&mut args);
 
-    let matches = uu_app().try_get_matches_from(&args)?;
+    let matches = process_matcher::try_get_matches(uu_app(), &args)?;
     let settings = process_matcher::get_match_settings(&matches)?;
 
     #[cfg(unix)]

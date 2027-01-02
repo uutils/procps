@@ -24,7 +24,7 @@ use uucore::error::UResult;
 /// Last, `pgrep` will construct output format from arguments, and print the processed result.
 #[uucore::main]
 pub fn uumain(args: impl uucore::Args) -> UResult<()> {
-    let matches = uu_app().try_get_matches_from(args)?;
+    let matches = process_matcher::try_get_matches(uu_app(), args)?;
     let mut settings = process_matcher::get_match_settings(&matches)?;
     settings.threads = matches.get_flag("lightweight");
 

@@ -59,7 +59,17 @@ fn test_too_many_patterns() {
 
 #[test]
 fn test_invalid_arg() {
-    new_ucmd!().arg("--definitely-invalid").fails().code_is(1);
+    new_ucmd!().arg("--definitely-invalid").fails().code_is(2);
+}
+
+#[test]
+fn test_invalid_value() {
+    new_ucmd!()
+        .args(&["-P", "abc"])
+        .fails()
+        .code_is(2)
+        .no_stdout()
+        .stderr_contains("invalid digit");
 }
 
 #[test]
@@ -439,6 +449,7 @@ fn test_invalid_signal() {
         .arg("--signal=foo")
         .arg("NONEXISTENT")
         .fails()
+        .code_is(2)
         .stderr_contains("Unknown signal 'foo'");
 }
 
@@ -491,7 +502,7 @@ fn test_invalid_username() {
     new_ucmd!()
         .arg("--uid=DOES_NOT_EXIST")
         .fails()
-        .code_is(1)
+        .code_is(2)
         .stderr_contains("invalid user name");
 }
 
@@ -501,7 +512,7 @@ fn test_invalid_group_name() {
     new_ucmd!()
         .arg("--group=DOES_NOT_EXIST")
         .fails()
-        .code_is(1)
+        .code_is(2)
         .stderr_contains("invalid group name");
 }
 
