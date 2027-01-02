@@ -5,12 +5,12 @@
 
 use clap::crate_version;
 use clap::{Arg, ArgAction, Command};
-use std::io::{Error, ErrorKind};
+use std::io::{stderr, stdout, Write};
 use std::num::ParseIntError;
 use std::process::{Command as SystemCommand, Stdio};
 use std::thread::sleep;
 use std::time::Duration;
-use uucore::error::UResult;
+use uucore::error::{ExitCode, UError, UResult, USimpleError};
 
 fn parse_interval(input: &str) -> Result<Duration, ParseIntError> {
     // Find index where to split string into seconds and nanos
@@ -54,6 +54,14 @@ fn parse_interval(input: &str) -> Result<Duration, ParseIntError> {
     Ok(std::cmp::max(duration, Duration::from_millis(100)))
 }
 
+/// The error for an option value that is not a number.
+fn parse_error(input: &str) -> Box<dyn UError> {
+    USimpleError::new(
+        1,
+        format!("failed to parse argument: '{input}': Invalid argument"),
+    )
+}
+
 #[uucore::main]
 pub fn uumain(args: impl uucore::Args) -> UResult<()> {
     let matches = uu_app().try_get_matches_from(args)?;
@@ -63,17 +71,16 @@ pub fn uumain(args: impl uucore::Args) -> UResult<()> {
         .expect("required argument")
         .collect();
     let exec = matches.get_flag("exec");
+    let beep = matches.get_flag("beep");
+    let errexit = matches.get_flag("errexit");
+    let chgexit = matches.get_flag("chgexit");
+    let equexit = matches
+        .get_one::<String>("equexit")
+        .map(|input| input.parse::<u64>().map_err(|_| parse_error(input)))
+        .transpose()?;
     let interval = match matches.get_one::<String>("interval") {
         None => Duration::from_secs(2),
-        Some(input) => match parse_interval(input) {
-            Ok(interval) => interval,
-            Err(_) => {
-                return Err(Box::from(Error::new(
-                    ErrorKind::InvalidInput,
-                    format!("watch: failed to parse argument: '{input}': Invalid argument"),
-                )));
-            }
-        },
+        Some(input) => parse_interval(input).map_err(|_| parse_error(input))?,
     };
 
     // Like GNU watch, the words of the command are joined with spaces and
@@ -83,6 +90,9 @@ pub fn uumain(args: impl uucore::Args) -> UResult<()> {
         .map(|arg| arg.as_str())
         .collect::<Vec<_>>()
         .join(" ");
+
+    let mut previous: Option<Vec<u8>> = None;
+    let mut unchanged_cycles = 0;
 
     loop {
         let mut command = if exec {
@@ -106,19 +116,47 @@ pub fn uumain(args: impl uucore::Args) -> UResult<()> {
         };
 
         let output = command
-            .stdout(Stdio::inherit())
-            .stderr(Stdio::inherit())
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
             .output()?;
 
+        stdout().write_all(&output.stdout)?;
+        stdout().flush()?;
+        stderr().write_all(&output.stderr)?;
+
         if !output.status.success() {
-            eprintln!("watch: command failed: {:?}", output.status);
-            break;
+            if beep {
+                stdout().write_all(b"\x07")?;
+                stdout().flush()?;
+            }
+            if errexit {
+                eprintln!("watch: command exit with a non-zero status");
+                return Err(ExitCode::new(8));
+            }
         }
+
+        // The output and the error output are compared together.
+        let mut current = output.stdout;
+        current.extend_from_slice(&output.stderr);
+        if let Some(previous) = &previous {
+            if *previous != current {
+                if chgexit {
+                    return Ok(());
+                }
+                unchanged_cycles = 0;
+            } else {
+                unchanged_cycles += 1;
+            }
+        }
+        // Like procps-ng, `-q 0` stops after the first run.
+        if equexit.is_some_and(|cycles| unchanged_cycles >= cycles) {
+            return Ok(());
+        }
+        previous = Some(current);
 
         sleep(interval);
     }
-
-    Ok(())
 }
 
 pub fn uu_app() -> Command {
