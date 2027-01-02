@@ -118,7 +118,10 @@ fn test_forks_wins_over_other_modes() {
         &["-D", "-f"],
         &["-p", "sda", "-f"],
     ] {
-        new_ucmd!().args(args).succeeds().stdout_contains("forks");
+        // -s prints a forks line too, among others
+        let result = new_ucmd!().args(args).succeeds();
+        result.stdout_contains("forks");
+        assert_eq!(result.stdout_str().lines().count(), 1, "{args:?}");
     }
 }
 
