@@ -50,6 +50,38 @@ mod linux {
     }
 
     #[test]
+    fn test_write_only_variable_is_skipped() {
+        // vm.drop_caches can only be written, so there is no value to read.
+        if !std::path::Path::new("/proc/sys/vm/drop_caches").exists() {
+            println!("Test skipped; /proc/sys/vm/drop_caches does not exist");
+            return;
+        }
+        for args in [
+            &["vm.drop_caches"][..],
+            &["-n", "vm.drop_caches"],
+            &["-N", "vm.drop_caches"],
+        ] {
+            new_ucmd!().args(args).succeeds().no_output();
+        }
+        new_ucmd!()
+            .arg("vm.drop_caches")
+            .arg("kernel.ostype")
+            .succeeds()
+            .stdout_is("kernel.ostype = Linux\n")
+            .no_stderr();
+        new_ucmd!()
+            .arg("vm")
+            .run()
+            .stdout_does_not_contain("drop_caches")
+            .stderr_does_not_contain("drop_caches");
+        new_ucmd!()
+            .arg("-a")
+            .run()
+            .stdout_does_not_contain("vm.drop_caches")
+            .stderr_does_not_contain("vm.drop_caches");
+    }
+
+    #[test]
     fn test_get_key_only() {
         new_ucmd!()
             .arg("-N")
