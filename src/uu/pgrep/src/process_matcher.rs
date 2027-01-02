@@ -17,7 +17,7 @@ use uucore::{
     signals::signal_by_name_or_value,
 };
 
-use uucore::error::{UResult, USimpleError};
+use uucore::error::{UError, UResult, USimpleError};
 
 use crate::process::{walk_process, walk_threads, Namespace, ProcessInformation, Teletype};
 
@@ -117,17 +117,6 @@ pub fn get_match_settings(matches: &ArgMatches) -> UResult<Settings> {
         ignore_ancestors: matches.get_flag("ignore-ancestors"),
     };
 
-    let usage_error = |message: &str| {
-        USimpleError::new(
-            2,
-            format!(
-                "{message}\n\
-                 Try `{} --help' for more information.",
-                uucore::util_name()
-            ),
-        )
-    };
-
     if settings.logpidfile && settings.pidfile.is_none() {
         return Err(usage_error("-L without -F makes no sense"));
     }
@@ -185,18 +174,23 @@ pub fn find_matching_pids(settings: &Settings) -> UResult<Vec<ProcessInformation
     }
 }
 
+fn usage_error(message: &str) -> Box<dyn UError> {
+    USimpleError::new(
+        2,
+        format!(
+            "{message}\n\
+             Try `{} --help' for more information.",
+            uucore::util_name()
+        ),
+    )
+}
+
 /// Try to get the pattern from the command line arguments. Returns an empty string if no pattern
 /// is specified.
 fn try_get_pattern_from(matches: &ArgMatches) -> UResult<String> {
     let pattern = match matches.get_many::<String>("pattern") {
         Some(patterns) if patterns.len() > 1 => {
-            return Err(USimpleError::new(
-                2,
-                format!(
-                    "only one pattern can be provided\nTry `{} --help' for more information.",
-                    uucore::util_name()
-                ),
-            ))
+            return Err(usage_error("only one pattern can be provided"));
         }
         Some(mut patterns) => patterns.next().unwrap(),
         None => return Ok(String::new()),
